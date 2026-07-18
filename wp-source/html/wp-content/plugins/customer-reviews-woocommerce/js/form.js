@@ -89,6 +89,12 @@
 					data: crData,
 					context: this,
 					success: function( response ) {
+						if ( response.success ) {
+							if ( response.data ) {
+								jQuery( ".cr-form-recommend-title" ).show();
+								jQuery( ".cr-form-recommend-cont" ).html(response.data);
+							}
+						}
 						jQuery( ".cr-form-submit" ).removeClass( "cr-form-loading" );
 						jQuery( ".cr-form" ).addClass( "cr-form-edit-submit" );
 					},
@@ -98,6 +104,7 @@
 		} );
 		// edit reviews
 		jQuery( ".cr-form-edit" ).on( "click", function( t ) {
+			jQuery( ".cr-form-recommend-cont" ).empty();
 			jQuery( ".cr-form-submit" ).removeClass( "cr-form-loading" );
 			jQuery( ".cr-form" ).removeClass( "cr-form-edit-submit" );
 		} );
@@ -267,5 +274,81 @@
 				}
 			}, "json" );
 		} );
+		// click on recommendation
+		jQuery( ".cr-form" ).on( "click", ".cr-form-recommend-prod-buy", function( t ) {
+			let link = jQuery(this);
+
+			// Prevent double counting
+			if (link.data('crclicked')) {
+				return;
+			}
+			link.data('crclicked', true);
+
+			let productId = link.data('productid');
+			let formId    = link.data('formid');
+
+			if ( ! productId || ! formId ) {
+				return;
+			}
+
+			crSendClickEvent(productId, formId);
+		} );
+
+		crPrePopulateRatings();
 	} );
+
+	function crSendClickEvent(productId, formId) {
+		var data = new FormData();
+		data.append('action', 'cr_local_forms_event_click');
+		data.append('product_id', productId);
+		data.append('form_id', formId);
+		data.append('nonce', crEventNonce);
+
+		if (navigator.sendBeacon) {
+			navigator.sendBeacon(crAjaxURL, data);
+		} else {
+			fetch(crAjaxURL, {
+				method: 'POST',
+				body: data,
+				credentials: 'same-origin',
+				keepalive: true
+			});
+		}
+	}
+
+	// Function to get all GET parameters as an object
+	function crGetQueryParams() {
+		var params = {};
+		window.location.search.replace(/[?&]+([^=&]+)=([^&]*)/gi, function(_, key, value) {
+			params[key] = decodeURIComponent(value);
+		});
+		return params;
+	}
+
+	// Pre-populate ratings
+	function crPrePopulateRatings() {
+		var params = crGetQueryParams();
+
+		// Loop through keys like rating-0, rating-1, ...
+		jQuery.each(params, function(key, value) {
+			if (key.startsWith("rating-")) {
+				var index = parseInt(key.split("-")[1], 10);
+				var itemId = index + 1; // rating-0 -> data-itemid=1, rating-1 -> data-itemid=2
+
+				// Only target items with data-itemid > 0 (products)
+				var $item = jQuery(".cr-form-item[data-itemid='" + itemId + "']");
+				if ($item.length && itemId > 0) {
+					var rating = parseInt(value, 10);
+
+					// Ensure rating is between 1 and 5
+					if (rating >= 1 && rating <= 5) {
+						$item.find( ".cr-form-item-rating-radio .cr-form-item-inner" ).removeClass( "cr-form-active-radio" );
+						$item.find( ".cr-form-item-rating-radio .cr-form-item-inner[data-rating='" + rating + "']" ).addClass( "cr-form-active-radio" );
+						$item.find( ".cr-form-item-question" ).removeClass( "cr-form-error" );
+					}
+				}
+			}
+		});
+	}
+
 } )();

@@ -55,7 +55,7 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			}
 
 			add_action( 'wp_enqueue_scripts', array( $this, 'cr_style_1' ) );
-			if( 'yes' === get_option( 'ivole_attach_image', 'no' ) ) {
+			if ( 'yes' === get_option( 'ivole_attach_image', 'no' ) ) {
 				add_action( 'woocommerce_product_review_comment_form_args', array( $this, 'custom_fields_attachment' ) );
 				add_action( 'wp_insert_comment', array( $this, 'save_review_image' ) );
 				add_action( 'wp_ajax_cr_upload_local_images_frontend', array( $this, 'new_ajax_upload' ) );
@@ -63,15 +63,14 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 				add_action( 'wp_ajax_cr_delete_local_images_frontend', array( $this, 'new_ajax_delete' ) );
 				add_action( 'wp_ajax_nopriv_cr_delete_local_images_frontend', array( $this, 'new_ajax_delete' ) );
 			}
-			if( 'yes' === get_option( 'ivole_form_attach_media', 'no' ) || 'yes' == get_option( 'ivole_attach_image', 'no' ) ) {
-				if( 'yes' === $this->ivole_ajax_reviews ) {
-					add_action( 'cr_reviews_customer_images', array( $this, 'display_review_media_top_prd' ) );
-				}
-				// standard WooCommerce review template
-				add_action( 'woocommerce_review_after_comment_text', array( $this, 'display_review_image' ), 10 );
-				// enhanced CusRev review template
-				add_action( 'cr_review_after_comment_text', array( $this, 'display_review_image' ), 10 );
+			if ( 'yes' === $this->ivole_ajax_reviews ) {
+				add_action( 'cr_reviews_customer_images', array( $this, 'display_review_media_top_prd' ) );
 			}
+			// standard WooCommerce review template
+			add_action( 'woocommerce_review_after_comment_text', array( $this, 'display_review_image' ), 10 );
+			// enhanced CusRev review template
+			add_action( 'cr_review_after_comment_text', array( $this, 'display_review_image' ), 10 );
+			//
 			add_action( 'comment_form_after_fields', array( $this, 'custom_fields_terms' ) );
 			if( self::is_captcha_enabled() ) {
 				if( ! is_user_logged_in() ) {
@@ -115,24 +114,25 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			add_action( 'woocommerce_review_meta', array( $this, 'cusrev_review_meta' ), 9, 1 );
 			add_action( 'wp_footer', array( $this, 'cr_photoswipe' ) );
 			add_action( 'woocommerce_review_before_comment_text', array( $this, 'display_featured' ), 9 );
-			add_action( 'woocommerce_before_single_product', array( $this, 'custom_avatars' ) );
-			add_filter( 'cr_review_form_before_comment', array( 'CR_Custom_Questions', 'review_form_questions' ) );
+			add_action( 'cr_reviews_section', array( $this, 'custom_avatars' ) );
+			add_filter( 'cr_review_form_before_comment', array( 'CR_Custom_Questions', 'review_form_questions' ), 10, 2 );
 			add_action( 'wp_insert_comment', array( 'CR_Custom_Questions', 'submit_onsite_questions' ) );
 			add_action( 'comment_post', array( $this, 'action_after_review_added' ), 10, 3 );
-			add_action( 'cr_review_form_rating', array( 'CR_Custom_Questions', 'review_form_rating' ) );
+			add_action( 'cr_review_form_rating', array( 'CR_Custom_Questions', 'review_form_rating' ), 10, 2 );
 			// standard WooCommerce review template
 			add_action( 'woocommerce_review_after_comment_text', array( $this, 'display_incentivized_badge' ), 8 );
 			// enhanced CusRev review template
 			add_action( 'cr_review_after_comment_text', array( $this, 'display_incentivized_badge' ), 8 );
 			// a filter for voting buttons on customer uploaded media pop-up
 			add_filter( 'cr_reviews_media_voting', array( $this, 'display_media_voting' ), 10, 2 );
+			add_action( 'delete_comment', array( $this, 'delete_review_media_attachments' ), 10, 2 );
 		}
 		public function custom_fields_attachment( $comment_form ) {
 			$post_id = get_the_ID();
 			$html_field_attachment = '<div class="cr-upload-local-images"><div class="cr-upload-images-preview"></div>';
 			$html_field_attachment .= '<label for="cr_review_image" class="cr-upload-images-status">';
 			$html_field_attachment .= sprintf( __( 'Upload up to %d images or videos', 'customer-reviews-woocommerce' ), $this->limit_file_count );
-			$html_field_attachment .= '</label><input type="file" accept="image/*, video/*" multiple="multiple" name="review_image_';
+			$html_field_attachment .= '</label><input type="file" capture="environment" accept="image/*, video/*" multiple="multiple" name="review_image_';
 			$html_field_attachment .= $post_id . '[]" id="cr_review_image" data-nonce="' . wp_create_nonce( 'cr-upload-images-frontend' );
 			$html_field_attachment .= '" data-postid="' . $post_id . '" />';
 			$html_field_attachment .= '</div>';
@@ -228,10 +228,10 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			$pics_local = get_comment_meta( $comment->comment_ID, self::REVIEWS_META_LCL_IMG );
 			$pics_v = get_comment_meta( $comment->comment_ID, self::REVIEWS_META_VID );
 			$pics_v_local = get_comment_meta( $comment->comment_ID, self::REVIEWS_META_LCL_VID );
-			$pics_n = count( $pics );
-			$pics_local_n = count( $pics_local );
-			$pics_v_n = count( $pics_v );
-			$pics_v_local_n = count( $pics_v_local );
+			$pics_n = ( is_array( $pics ) ? count( $pics ) : 0 );
+			$pics_local_n = ( is_array( $pics_local ) ? count( $pics_local ) : 0 );
+			$pics_v_n = ( is_array( $pics_v ) ? count( $pics_v ) : 0 );
+			$pics_v_local_n = ( is_array( $pics_v_local ) ? count( $pics_v_local ) : 0 );
 			$cr_query = '?crsrc=wp';
 			if( 0 < $pics_n || 0 < $pics_local_n || 0 < $pics_v_n || 0 < $pics_v_local_n ) {
 				$output .= '<div class="cr-comment-images cr-comment-videos">';
@@ -240,9 +240,11 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 					for( $i = 0; $i < $pics_n; $i++ ) {
 						if ( isset( $pics[$i]['url'] ) ) {
 							$output .= '<div class="iv-comment-image cr-comment-image-ext" data-reviewid="' . $comment->comment_ID . '">';
-							$output .= '<a href="' . $pics[$i]['url'] . $cr_query . '" class="cr-comment-a" rel="nofollow"><img src="' .
-							$pics[$i]['url'] . $cr_query . '" alt="' . sprintf( __( 'Image #%1$d from ', 'customer-reviews-woocommerce' ), $k ) .
-							$comment->comment_author . '" loading="lazy"></a>';
+							$output .= '<a href="' . esc_url( $pics[$i]['url'] . $cr_query ) . '" class="cr-comment-a" rel="nofollow"><img src="' .
+							esc_url( $pics[$i]['url'] . $cr_query ) . '" alt="' .
+							esc_attr(
+								sprintf( __( 'Image #%1$d from %2$s', 'customer-reviews-woocommerce' ), $k, $comment->comment_author )
+							) . '" loading="lazy"></a>';
 							$output .= '</div>';
 							$k++;
 						}
@@ -256,10 +258,12 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 						if( $attachmentSrc ) {
 							$temp_comment_content_flag = true;
 							$temp_comment_content .= '<div class="iv-comment-image">';
-							$temp_comment_content .= '<a href="' . $attachmentSrc[0] . '" class="cr-comment-a"><img src="' .
-							$attachmentSrc[0] . '" width="' . $attachmentSrc[1] . '" height="' . $attachmentSrc[2] .
-							'" alt="' . sprintf( __( 'Image #%1$d from ', 'customer-reviews-woocommerce' ), $k ) .
-							$comment->comment_author . '" loading="lazy"></a>';
+							$temp_comment_content .= '<a href="' . esc_url( $attachmentSrc[0] ) . '" class="cr-comment-a"><img src="' .
+							esc_url( $attachmentSrc[0] ) . '" width="' . $attachmentSrc[1] . '" height="' . $attachmentSrc[2] .
+							'" alt="' .
+							esc_attr(
+								sprintf( __( 'Image #%1$d from %2$s', 'customer-reviews-woocommerce' ), $k, $comment->comment_author )
+							) . '" loading="lazy"></a>';
 							$temp_comment_content .= '</div>';
 							$k++;
 						}
@@ -274,10 +278,13 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 						$output .= '<div class="cr-comment-video cr-comment-video-ext cr-comment-video-' . $k . '" data-reviewid="' . $comment->comment_ID . '">';
 						$output .= '<div class="cr-video-cont">';
 						$output .= '<video preload="metadata" class="cr-video-a" ';
-						$output .= 'src="' . $pics_v[$i]['url'] . $cr_query . '#t=0.1';
+						$output .= 'src="' . esc_url( $pics_v[$i]['url'] . $cr_query . '#t=0.1' );
 						$output .= '"></video>';
 						$output .= '<img class="cr-comment-videoicon" src="' . plugin_dir_url( dirname( dirname( __FILE__ ) ) ) . 'img/video.svg" ';
-						$output .= 'alt="' . sprintf( __( 'Video #%1$d from %2$s', 'customer-reviews-woocommerce' ), $k, $comment->comment_author ) . '">';
+						$output .= 'alt="' .
+						esc_attr(
+							sprintf( __( 'Video #%1$d from %2$s', 'customer-reviews-woocommerce' ), $k, $comment->comment_author )
+						) . '">';
 						$output .= '<button class="cr-comment-video-close" aria-label="' . esc_attr__( 'Close', 'customer-reviews-woocommerce' ) . '">' . self::get_close_button_svg() . '</button>';
 						$output .= '</div></div>';
 						$k++;
@@ -293,10 +300,13 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 							$temp_comment_content .= '<div class="cr-comment-video cr-comment-video-' . $k . '">';
 							$temp_comment_content .= '<div class="cr-video-cont">';
 							$temp_comment_content .= '<video preload="metadata" class="cr-video-a" ';
-							$temp_comment_content .= 'src="' . $attachmentUrl . '#t=0.1';
+							$temp_comment_content .= 'src="' . esc_url( $attachmentUrl . '#t=0.1' );
 							$temp_comment_content .= '"></video>';
 							$temp_comment_content .= '<img class="cr-comment-videoicon" src="' . plugin_dir_url( dirname( dirname( __FILE__ ) ) ) . 'img/video.svg" ';
-							$temp_comment_content .= 'alt="' . sprintf( __( 'Video #%1$d from %2$s', 'customer-reviews-woocommerce' ), $k, $comment->comment_author ) . '">';
+							$temp_comment_content .= 'alt="' .
+							esc_attr(
+								sprintf( __( 'Video #%1$d from %2$s', 'customer-reviews-woocommerce' ), $k, $comment->comment_author )
+							) . '">';
 							$temp_comment_content .= '<button class="cr-comment-video-close" aria-label="' . esc_attr__( 'Close', 'customer-reviews-woocommerce' ) . '">' . self::get_close_button_svg() . '</button>';
 							$temp_comment_content .= '</div></div>';
 							$k++;
@@ -372,10 +382,10 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			}
 		}
 		public function cr_style_1() {
-			if( is_product() ) {
+			if ( is_product() ) {
 				$assets_version = Ivole::CR_VERSION;
 				if( ! $this->disable_lightbox ) {
-					wp_enqueue_script( 'photoswipe-ui-default' );
+					wp_enqueue_script( 'wc-photoswipe-ui-default' );
 					wp_enqueue_style( 'photoswipe-default-skin' );
 				}
 				wp_register_style( 'cr-frontend-css', plugins_url( '/css/frontend.css', dirname( dirname( __FILE__ ) ) ), array(), $assets_version, 'all' );
@@ -395,10 +405,12 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 						'cr_images_upload_limit' => $this->limit_file_count,
 						'cr_images_upload_max_size' => $this->limit_file_size,
 						'rating_filter' => self::$rating_get_filter,
-						'reviews_tab' => self::$reviews_tab
+						'reviews_tab' => self::$reviews_tab,
+						'flags_url' => plugin_dir_url( dirname( dirname( __FILE__ ) ) ) . 'img/flags/'
 					)
 			);
 			wp_enqueue_script( 'cr-frontend-js' );
+			do_action( 'cr_after_enqueue_scripts_scripts' );
 		}
 	}
 	public function cr_style_2() {
@@ -426,13 +438,27 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 		}
 	}
 	public function validate_captcha( $commentdata ) {
-		if( is_admin() && current_user_can( 'edit_posts' ) ) {
+		if ( is_admin() && current_user_can( 'edit_posts' ) ) {
 			return $commentdata;
 		}
-		if( 'cr_qna' !== $commentdata['comment_type'] ) {
-			if( get_post_type( $commentdata['comment_post_ID'] ) === 'product' ) {
-				if( !$this->ping_captcha() ) {
-					wp_die( __( 'reCAPTCHA vertification failed and your review cannot be saved.', 'customer-reviews-woocommerce' ), __( 'Add Review Error', 'customer-reviews-woocommerce' ), array( 'back_link' => true ) );
+		if ( 'cr_qna' !== $commentdata['comment_type'] ) {
+			if ( get_post_type( $commentdata['comment_post_ID'] ) === 'product' ) {
+				if ( !$this->ping_captcha() ) {
+					if ( 'yes' === get_option( 'ivole_ajax_reviews', 'no' ) ) {
+						wp_send_json(
+							array(
+								'code' => 7,
+								'description' => __( 'reCAPTCHA vertification failed and your review cannot be saved', 'customer-reviews-woocommerce' ),
+								'button' => __( 'OK', 'customer-reviews-woocommerce' )
+							)
+						);
+					} else {
+						wp_die(
+							__( 'reCAPTCHA vertification failed and your review cannot be saved', 'customer-reviews-woocommerce' ),
+							__( 'Add Review Error', 'customer-reviews-woocommerce' ),
+							array( 'back_link' => true )
+						);
+					}
 				}
 			}
 		}
@@ -661,7 +687,7 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			'status' => 'approve',
 			'parent' => 0,
 			'count' => true,
-			'type__not_in' => 'cr_qna'
+			'type__not_in' => array( 'cr_qna' )
 		);
 		if( 0 === $rating ) {
 			$args['meta_query'][] = array(
@@ -1075,7 +1101,6 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			$replacement_path = plugin_dir_path( dirname( dirname( __FILE__ ) ) ) . 'templates/review-compat.php';
 			if( is_file( $replacement_path ) ) {
 				$located = $replacement_path;
-				//error_log( print_r( $replacement_path, true ) );
 			}
 		}
 		return $located;
@@ -1126,9 +1151,14 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 					if( strlen( $output ) > 0 ) {
 						$output .= '<span class="ivole-review-country-space">&emsp;|&emsp;</span>';
 					}
-					$output .= '<img src="' . plugin_dir_url( dirname( dirname( __FILE__ ) ) ) . 'img/flags/' . $country['code'] . '.svg" class="ivole-review-country-icon" alt="' . $country['code'] . '">';
-					if( isset( $country['desc'] ) ) {
-						$output .= '<span class="ivole-review-country-text">' . $country['desc'] . '</span>';
+					$output .= '<img src="' . plugin_dir_url( dirname( dirname( __FILE__ ) ) ) .
+						'img/flags/' .
+						rawurlencode( strtolower( $country['code'] ) ) .
+						'.svg" class="ivole-review-country-icon" alt="' .
+						esc_attr( strtoupper( $country['code'] ) ) .
+						'">';
+					if ( isset( $country['desc'] ) ) {
+						$output .= '<span class="ivole-review-country-text">' . esc_html( $country['desc'] ) . '</span>';
 					}
 				}
 			}
@@ -1141,6 +1171,12 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 
 	public function display_verified_badge_only( $comment ) {
 		if( 0 === intval( $comment->comment_parent ) ) {
+			//
+			$title = get_comment_meta( $comment->comment_ID, 'cr_rev_title', true );
+			if ( $title ) {
+				echo '<div class="cr-comment-head-text">' . esc_html( $title ) . '</div>';
+			}
+			//
 			$output = '';
 			// check if a badge should be shown for the review
 			$product_id = $comment->comment_post_ID;
@@ -1183,7 +1219,11 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 	}
 
 	public function display_featured( $comment ) {
-		if( 0 === intval( $comment->comment_parent ) ) {
+		if ( 0 === intval( $comment->comment_parent ) ) {
+			$title = get_comment_meta( $comment->comment_ID, 'cr_rev_title', true );
+			if ( $title ) {
+				echo '<div class="cr-comment-head-text">' . esc_html( $title ) . '</div>';
+			}
 			if( 0 < $comment->comment_karma ) {
 				// display 'featured' badge
 				$output = __( 'Featured Review', 'customer-reviews-woocommerce' );
@@ -1225,10 +1265,10 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			$pics_local = get_comment_meta( $comment->comment_ID, self::REVIEWS_META_LCL_IMG );
 			$pics_v = get_comment_meta( $comment->comment_ID, self::REVIEWS_META_VID );
 			$pics_v_local = get_comment_meta( $comment->comment_ID, self::REVIEWS_META_LCL_VID );
-			$pics_n = count( $pics );
-			$pics_local_n = count( $pics_local );
-			$pics_v_n = count( $pics_v );
-			$pics_v_local_n = count( $pics_v_local );
+			$pics_n = ( is_array( $pics ) ? count( $pics ) : 0 );
+			$pics_local_n = ( is_array( $pics_local ) ? count( $pics_local ) : 0 );
+			$pics_v_n = ( is_array( $pics_v ) ? count( $pics_v ) : 0 );
+			$pics_v_local_n = ( is_array( $pics_v_local ) ? count( $pics_v_local ) : 0 );
 			$img_label_counter = 1;
 			for( $i = 0; $i < $pics_n; $i ++) {
 				if ( isset( $pics[$i]['url'] ) ) {
@@ -1451,7 +1491,17 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 	}
 
 	private static function is_captcha_enabled() {
-		return 'yes' === get_option( 'ivole_enable_captcha', 'no' );
+		$response = false;
+		$site_key = trim( get_option( 'ivole_captcha_site_key', '' ) );
+		$secret_key = trim( get_option( 'ivole_captcha_secret_key', '' ) );
+		if (
+			$site_key &&
+			$secret_key &&
+			'yes' === get_option( 'ivole_enable_captcha', 'no' )
+		) {
+			$response = true;
+		}
+		return $response;
 	}
 
 	private static function captcha_site_key() {
@@ -1581,7 +1631,9 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 
 	public function custom_avatars() {
 		if ( 'initials' === get_option( 'ivole_avatars', 'standard' ) ) {
-			add_filter( 'get_avatar', array( $this, 'get_avatar' ), 10, 5 );
+			add_filter( 'get_avatar', array( $this, 'get_avatar' ), 10, 6 );
+		} else {
+			add_filter( 'get_avatar', array( self::class, 'change_avatar_class' ), 10, 6 );
 		}
 	}
 
@@ -1600,8 +1652,21 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 		);
 	}
 
-	public function get_avatar( $avatar, $id_or_email, $size = 96, $default = '', $alt = '' ) {
+	public function get_avatar( $avatar, $id_or_email, $size = 96, $default = '', $alt = '', $args = null ) {
 		return CR_Reviews_Grid::cr_get_avatar( $avatar, $id_or_email, $size, $default, $alt );
+	}
+
+	public static function change_avatar_class( $avatar, $id_or_email, $size = 96, $default = '', $alt = '', $args = null ) {
+		if (
+			$args &&
+			is_array( $args ) &&
+			isset( $args['class'] ) &&
+			is_array( $args['class'] ) &&
+			in_array( 'cr-std-avatar', $args['class'] )
+		) {
+			$avatar = str_replace( 'class=\'avatar ', 'class=\'', $avatar );
+		}
+		return $avatar;
 	}
 
 	public function show_count_row( $count, $page, $per_page ) {
@@ -1660,11 +1725,14 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 			}
 			if ( ! $review_from_aggregated ) {
 				$customer_email = isset( $commentdata['comment_author_email'] ) ? $commentdata['comment_author_email'] : '';
-				if ( $customer_email ) {
+				if (
+					$customer_email &&
+					'spam' !== $comment_approved
+				) {
 					$ec = new CR_Email_Coupon( 0 );
 					$ec->maybe_send_coupon(
 						$comment_id, // id of the review
-						0, // count of media files uploaded with the review
+						$this->count_media_meta( $comment_id ), // count of media files uploaded with the review
 						'onsite', // scenario when a review is submitted via an on-site review form
 						$customer_email, // email of the reviewer
 						get_user_by( 'email', $customer_email ), // WordPress user ID
@@ -1746,6 +1814,7 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 	public static function get_star_rating_svg( $rating, $count, $color ) {
 		$templateFile = plugin_dir_path( dirname( dirname( __FILE__ ) ) ) . '/templates/cr-rating-icon.php';
 		$templateFileBg = plugin_dir_path( dirname( dirname( __FILE__ ) ) ) . '/templates/cr-rating-icon-bg.php';
+		$rating = is_numeric( $rating ) ? (float)$rating : 0;
 
 		$inline_icon_style = '';
 		if ( $color ) {
@@ -1772,6 +1841,98 @@ if ( ! class_exists( 'CR_Reviews' ) ) :
 		$html .= '</div>';
 
 		return apply_filters( 'cr_get_star_rating_svg', $html, $rating, $count, $color );
+	}
+
+	public static function cr_review_is_from_verified_owner( $review ) {
+		$verified = get_comment_meta( $review->comment_ID, 'verified', true );
+		if ( '' === $verified ) {
+			$verified = false;
+			if ( is_object( $review ) && $review instanceof WP_Comment ) {
+				$email = $review->user_id ? '' : $review->comment_author_email;
+				if ( 'product' === get_post_type( $review->comment_post_ID ) ) {
+					$verified = wc_customer_bought_product( $email, $review->user_id, $review->comment_post_ID );
+					add_comment_meta( $review->comment_ID, 'verified', (int) $verified, true );
+				} else {
+					if ( $review->comment_post_ID ) {
+						$shop_pages = CR_Reviews_List_Table::get_shop_page();
+						if ( in_array( $review->comment_post_ID, $shop_pages ) ) {
+							// shop reviews
+							$customer_orders = wc_get_orders( array(
+								'limit'         => 1, // we only need to check if at least one order exists
+								'customer_id'   => $review->user_id ? $review->user_id : '',
+								'billing_email' => $email,
+								'status'        => array( 'wc-completed', 'wc-processing', 'wc-on-hold' ),
+								'return'        => 'ids',
+							) );
+							if ( ! empty( $customer_orders ) ) {
+								$verified = true;
+							}
+							add_comment_meta( $review->comment_ID, 'verified', (int) $verified, true );
+						}
+					}
+				}
+			}
+		}
+		return (bool) $verified;
+	}
+
+	public function delete_review_media_attachments( $comment_id, $comment ) {
+		$meta_keys = array(
+			self::REVIEWS_META_LCL_IMG,
+			self::REVIEWS_META_LCL_VID,
+		);
+		foreach ( $meta_keys as $meta_key ) {
+			$meta_values = get_comment_meta( $comment_id, $meta_key, false );
+
+			if ( empty( $meta_values ) ) {
+				continue;
+			}
+
+			foreach ( $meta_values as $attachment_id ) {
+
+				$attachment_id = absint( $attachment_id );
+				if ( ! $attachment_id ) {
+					continue;
+				}
+
+				// Make sure the attachment exists and is a media item
+				if ( 'attachment' === get_post_type( $attachment_id ) ) {
+					wp_delete_attachment( $attachment_id, true );
+				}
+			}
+		}
+	}
+
+	private function count_media_meta( $comment_id ) {
+		global $wpdb;
+
+		$comment_id = absint( $comment_id );
+
+		if ( ! $comment_id ) {
+			return 0;
+		}
+
+		$meta_keys = array(
+			self::REVIEWS_META_IMG,
+			self::REVIEWS_META_LCL_IMG,
+			self::REVIEWS_META_VID,
+			self::REVIEWS_META_LCL_VID
+		);
+
+		// Prepare placeholders for IN clause.
+		$placeholders = implode( ',', array_fill( 0, count( $meta_keys ), '%s' ) );
+
+		$query = $wpdb->prepare(
+			"
+			SELECT COUNT(*)
+			FROM {$wpdb->commentmeta}
+			WHERE comment_id = %d
+			AND meta_key IN ($placeholders)
+			",
+			array_merge( array( $comment_id ), $meta_keys )
+		);
+
+		return (int) $wpdb->get_var( $query );
 	}
 }
 

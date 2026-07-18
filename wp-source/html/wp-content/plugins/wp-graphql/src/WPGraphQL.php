@@ -10,7 +10,6 @@ use WPGraphQL\AppContext;
 use WPGraphQL\Registry\SchemaRegistry;
 use WPGraphQL\Registry\TypeRegistry;
 use WPGraphQL\Router;
-use WPGraphQL\Type\WPObjectType;
 use WPGraphQL\Utils\InstrumentSchema;
 use WPGraphQL\Utils\Preview;
 
@@ -83,6 +82,8 @@ final class WPGraphQL {
 			self::$instance->actions();
 			self::$instance->filters();
 			self::$instance->upgrade();
+			self::$instance->deprecated();
+			self::$instance->commands();
 		}
 
 		/**
@@ -122,6 +123,14 @@ final class WPGraphQL {
 	 */
 	private function setup_constants(): void {
 		graphql_setup_constants();
+	}
+
+	/**
+	 * Setup Experiments.
+	 */
+	public function setup_experiments(): void {
+		$experimental = new \WPGraphQL\Experimental\Experimental();
+		$experimental->init();
 	}
 
 	/**
@@ -196,6 +205,9 @@ final class WPGraphQL {
 			}
 		);
 
+		// Load plugin textdomain for translations
+		add_action( 'init', [ self::class, 'load_textdomain' ], 0 );
+
 		// Initialize the plugin url constant
 		// see: https://developer.wordpress.org/reference/functions/plugins_url/#more-information
 		add_action( 'init', [ $this, 'setup_plugin_url' ] );
@@ -230,6 +242,7 @@ final class WPGraphQL {
 
 		// Initialize Admin functionality
 		add_action( 'after_setup_theme', [ $this, 'init_admin' ] );
+		add_action( 'after_setup_theme', [ $this, 'setup_experiments' ] );
 
 		add_action(
 			'init_graphql_request',
@@ -244,6 +257,32 @@ final class WPGraphQL {
 
 		// Initialize Update functionality.
 		( new \WPGraphQL\Admin\Updates\Updates() )->init();
+	}
+
+	/**
+	 * Registers WP-CLI commands.
+	 *
+	 * @since 2.7.0
+	 */
+	private function commands(): void {
+		if ( ! class_exists( 'WP_CLI' ) || ! defined( 'WP_CLI' ) || ! WP_CLI ) {
+			return;
+		}
+
+		// Ensure the Commands class is loaded before trying to register it
+		// If the class doesn't exist, try to require the file directly
+		// (in case the autoloader hasn't loaded it yet)
+		if ( ! class_exists( \WPGraphQL\CLI\Commands::class ) ) {
+			// phpcs:ignore WordPressVIPMinimum.Files.IncludingFile.UsingVariable -- WPGRAPHQL_PLUGIN_DIR is a constant, not user input
+			if ( file_exists( WPGRAPHQL_PLUGIN_DIR . 'src/CLI/Commands.php' ) ) {
+				require_once WPGRAPHQL_PLUGIN_DIR . 'src/CLI/Commands.php';
+			}
+		}
+
+		// Only register if the class exists after attempting to load it
+		if ( class_exists( \WPGraphQL\CLI\Commands::class ) ) {
+			\WP_CLI::add_command( 'graphql', \WPGraphQL\CLI\Commands::class );
+		}
 	}
 
 	/**
@@ -315,6 +354,19 @@ final class WPGraphQL {
 	}
 
 	/**
+	 * Load the plugin textdomain for translations.
+	 *
+	 * @since 2.7.0
+	 */
+	public static function load_textdomain(): void {
+		load_plugin_textdomain(
+			'wp-graphql',
+			false,
+			dirname( plugin_basename( WPGRAPHQL_PLUGIN_FILE ) ) . '/languages/'
+		);
+	}
+
+	/**
 	 * Determine the post_types and taxonomies, etc that should show in GraphQL.
 	 */
 	public function setup_types(): void {
@@ -366,32 +418,6 @@ final class WPGraphQL {
 		);
 
 		/**
-		 * Adds back compat support for the `graphql_object_type_interfaces` filter which was renamed
-		 * to support both ObjectTypes and InterfaceTypes
-		 *
-		 * @deprecated
-		 */
-		add_filter(
-			'graphql_type_interfaces',
-			static function ( $interfaces, $config, $type ) {
-				if ( $type instanceof WPObjectType ) {
-					/**
-					 * Filters the interfaces applied to an object type
-					 *
-					 * @param string[]                                                     $interfaces List of interfaces applied to the Object Type
-					 * @param array<string,mixed>                                          $config     The config for the Object Type
-					 * @param \WPGraphQL\Type\WPInterfaceType|\WPGraphQL\Type\WPObjectType $type       The Type instance
-					 */
-					return apply_filters_deprecated( 'graphql_object_type_interfaces', [ $interfaces, $config, $type ], '1.4.1', 'graphql_type_interfaces' );
-				}
-
-				return $interfaces;
-			},
-			10,
-			3
-		);
-
-		/**
 		 * Prevent WPML from redirecting within WPGraphQL requests
 		 *
 		 * @see https://github.com/wp-graphql/wp-graphql/issues/1626#issue-769089073
@@ -399,7 +425,7 @@ final class WPGraphQL {
 		 */
 		add_filter(
 			'wpml_is_redirected',
-			static function ( bool $is_redirect ) {
+			static function ( $is_redirect ) {
 				if ( is_graphql_request() ) {
 					return false;
 				}
@@ -408,6 +434,14 @@ final class WPGraphQL {
 			10,
 			1
 		);
+	}
+
+	/**
+	 * Private function to register deprecated functionality.
+	 */
+	private function deprecated(): void {
+		$deprecated = new WPGraphQL\Deprecated();
+		$deprecated->register();
 	}
 
 	/**
@@ -674,7 +708,7 @@ final class WPGraphQL {
 	public static function get_allowed_post_types( $output = 'names', $args = [] ): array {
 		// Support deprecated param order.
 		if ( is_array( $output ) ) {
-			_deprecated_argument( __METHOD__, '1.8.1', '$args should be passed as the second parameter.' );
+			_deprecated_argument( __METHOD__, '1.8.1', 'Passing `$args` to the first parameter will no longer be supported in the next major version of WPGraphQL.' );
 			$args   = $output;
 			$output = 'names';
 		}

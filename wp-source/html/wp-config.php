@@ -130,6 +130,9 @@ if ($configExtra = getenv_docker('WORDPRESS_CONFIG_EXTRA', '')) {
 define('WP_HOME', 'http://localhost:8000');
 define('WP_SITEURL', 'http://localhost:8000');
 
+// Required by WPGraphQL JWT Authentication
+define( 'GRAPHQL_JWT_AUTH_SECRET_KEY', 'aurore-local-jwt-secret-change-me' );
+
 // Thêm dòng này để debug nếu vẫn lỗi 404
 define('WP_DEBUG', true);
 /* That's all, stop editing! Happy publishing. */

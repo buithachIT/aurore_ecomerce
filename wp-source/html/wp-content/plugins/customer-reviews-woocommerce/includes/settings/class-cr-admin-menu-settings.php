@@ -28,7 +28,7 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 				$this->current_tab = $_GET['tab'];
 			}
 
-			$this->download_api = 'https://api.cusrev.com/v1/production/wp-download/';
+			$this->download_api = 'https://api.cusrev.com/v2/wp-download/';
 
 			add_action( 'admin_init', array( $this, 'save_settings' ) );
 			add_action( 'admin_menu', array( $this, 'register_settings_menu' ), 11 );
@@ -66,7 +66,7 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 				'cr-reviews',
 				__( 'Settings', 'customer-reviews-woocommerce' ),
 				__( 'Settings', 'customer-reviews-woocommerce' ),
-				'manage_options',
+				apply_filters( 'cr_settings_permissions', 'manage_options' ),
 				$this->menu_slug,
 				array( $this, 'display_settings_admin_page' )
 			);
@@ -103,7 +103,7 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 						<?php if ( empty( $GLOBALS['hide_save_button'] ) ) : ?>
 							<button name="save" class="button-primary woocommerce-save-button" type="submit" value="<?php esc_attr_e( 'Save changes', 'woocommerce' ); ?>"><?php esc_html_e( 'Save changes', 'woocommerce' ); ?></button>
 						<?php endif; ?>
-						<?php wp_nonce_field( 'ivole-settings' ); ?>
+						<?php wp_nonce_field( 'cr-settings' ); ?>
 					</p>
 				</div>
 			</form>
@@ -114,7 +114,7 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 
 		public function save_settings() {
 			if ( $this->is_this_page() && ! empty( $_POST ) ) {
-				check_admin_referer( 'ivole-settings' );
+				check_admin_referer( 'cr-settings' );
 
 				do_action( 'cr_save_settings_' . $this->current_tab );
 
@@ -158,7 +158,10 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 						'dns_copied' => __( 'DNS record copied', 'customer-reviews-woocommerce' ),
 						'dns_enabled' => __( 'Enabled', 'customer-reviews-woocommerce' ),
 						'dns_disabled' => __( 'Disabled', 'customer-reviews-woocommerce' ),
-						'dns_pending' => __( 'Pending', 'customer-reviews-woocommerce' )
+						'dns_pending' => __( 'Pending', 'customer-reviews-woocommerce' ),
+						'view_email_template' => __( 'View template', 'customer-reviews-woocommerce' ),
+						'hide_email_template' => __( 'Hide template', 'customer-reviews-woocommerce' ),
+						'email_template_delete' => __( 'Are you sure you want to delete this template file?', 'customer-reviews-woocommerce' )
 					)
 				);
 				wp_enqueue_script( 'cr-admin-settings' );
@@ -757,9 +760,9 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 		}
 
 		public function display_features_banner( $current_tab ) {
-			if( 'review_reminder' === $current_tab ) {
-				if( ! $this->is_pro_addon_activated() ) {
-					if( $this->is_banner_hidden( 'review_reminder' ) ) {
+			if ( 'review_reminder' === $current_tab ) {
+				if ( ! $this->is_pro_addon_activated() ) {
+					if ( $this->is_banner_hidden( 'review_reminder' ) ) {
 						return;
 					}
 					?>
@@ -793,15 +796,59 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 						</div>
 					<?php
 				}
-			} elseif( 'emails' === $current_tab ) {
-				if( isset( $_GET['section'] ) ) {
+			} elseif ( 'forms' === $current_tab ) {
+				if ( ! $this->is_pro_addon_activated() ) {
+					if ( $this->is_banner_hidden( 'forms' ) ) {
+						return;
+					}
+					?>
+						<div class="cr-features-banner">
+								<div class="cr-features-bnr-col1">
+									<img src="<?php echo plugins_url( 'img/reminders-banner.svg', dirname( dirname( __FILE__ ) ) ) ; ?>">
+								</div>
+								<div class="cr-features-bnr-col2">
+									<div class="cr-features-bnr-title">Get more with a Pro version</div>
+									<div class="cr-features-bnr-subtitle">Install a Pro add-on to get advanced customization options and dedicated email support</div>
+									<div class="cr-features-bnr-sec">On-site review forms</div>
+									<div class="cr-features-bnr-uls">
+										<ul class="cr-features-bnr-ul">
+											<li>Add unlimited rating criteria and questions to on-site review forms</li>
+											<li>Enable automated geolocation determination to display location proof on published reviews</li>
+										</ul>
+									</div>
+									<div class="cr-features-bnr-sec">Aggregated review forms</div>
+									<div class="cr-features-bnr-uls">
+										<ul class="cr-features-bnr-ul">
+											<li>Add single, multiple-choice and comment questions</li>
+											<li>Add shop logo to aggregated review forms</li>
+											<li>Customize labels and colors on aggregated forms</li>
+											<li>Limit products on review forms for large orders</li>
+										</ul>
+										<ul class="cr-features-bnr-ul">
+											<li>Set default display name format</li>
+											<li>Customize anonymous display names</li>
+											<li>Show or hide product prices</li>
+											<li>Customize label of the "Submit" button</li>
+										</ul>
+									</div>
+									<div class="cr-features-bnr-other">And other powerful features...</div>
+									<div class="cr-features-bnr-buttons">
+										<a class="button cr-features-bnr-pricing" href="https://www.cusrev.com/business/pricing.html?utm_source=wp_plugin&utm_medium=forms" target="_blank" rel="noopener noreferrer">See pricing<img src="<?php esc_attr_e( untrailingslashit( plugin_dir_url( dirname( dirname( __FILE__ ) ) ) ) . '/img/external-link-2.svg' ); ?>"></a>
+										<a class="cr-features-bnr-hide" href="#" data-banner="forms">Hide this message</a>
+									</div>
+								</div>
+						</div>
+					<?php
+				}
+			} elseif ( 'emails' === $current_tab ) {
+				if ( isset( $_GET['section'] ) ) {
 					$section = $_GET['section'];
-					if(
+					if (
 						'review_reminder' === $section ||
 						'review_discount' === $section
 					) {
-						if( ! $this->is_pro_addon_activated() ) {
-							if( $this->is_banner_hidden( 'emails_' . $section ) ) {
+						if ( ! $this->is_pro_addon_activated() ) {
+							if ( $this->is_banner_hidden( 'emails_' . $section ) ) {
 								return;
 							}
 							?>
@@ -816,11 +863,12 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 												<ul class="cr-features-bnr-ul">
 													<li>A visual editor for email templates</li>
 													<li>Customize colors and fonts</li>
-													<li>Multiple email templates for different languages</li>
+													<li>Create email templates for different languages</li>
+													<li>Embed review form in emails</li>
 												</ul>
 												<ul class="cr-features-bnr-ul">
-													<li>Add an unsubscribe link to emails</li>
-													<li>A shortcode to display an unsubscribe form</li>
+													<li>Include an unsubscribe link to emails</li>
+													<li>Display an unsubscribe form with a shortcode</li>
 													<li>Add a custom logo and images</li>
 												</ul>
 											</div>
@@ -863,8 +911,8 @@ if ( ! class_exists( 'CR_Settings_Admin_Menu' ) ):
 
 		private function is_banner_hidden( $banner ) {
 			$hidden_banners = get_option( 'ivole_hidden_banners', array() );
-			if( $hidden_banners && is_array( $hidden_banners ) ) {
-				if( isset( $hidden_banners[$banner] ) && 1 === $hidden_banners[$banner] ) {
+			if ( $hidden_banners && is_array( $hidden_banners ) ) {
+				if ( isset( $hidden_banners[$banner] ) && 1 === $hidden_banners[$banner] ) {
 					return true;
 				}
 			}

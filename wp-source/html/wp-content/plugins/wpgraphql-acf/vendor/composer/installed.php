@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'wp-graphql/wpgraphql-acf',
-        'pretty_version' => 'v2.4.1',
-        'version' => '2.4.1.0',
-        'reference' => '9be4b7340bb25139dcee421d31724993b9d17cba',
+        'pretty_version' => 'dev-main',
+        'version' => 'dev-main',
+        'reference' => '82d0954579bb683097d29e582cc75d6b37a2180f',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -11,18 +11,18 @@
     ),
     'versions' => array(
         'appsero/client' => array(
-            'pretty_version' => 'v1.2.1',
-            'version' => '1.2.1.0',
-            'reference' => 'd110c537f4ca92ac7f3398eee67cc6bdf506a4fb',
+            'pretty_version' => 'v1.4.0',
+            'version' => '1.4.0.0',
+            'reference' => '43289d79f1d55de687f667b17a2834b986cc7b6e',
             'type' => 'library',
             'install_path' => __DIR__ . '/../appsero/client',
             'aliases' => array(),
             'dev_requirement' => false,
         ),
         'wp-graphql/wpgraphql-acf' => array(
-            'pretty_version' => 'v2.4.1',
-            'version' => '2.4.1.0',
-            'reference' => '9be4b7340bb25139dcee421d31724993b9d17cba',
+            'pretty_version' => 'dev-main',
+            'version' => 'dev-main',
+            'reference' => '82d0954579bb683097d29e582cc75d6b37a2180f',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

@@ -6,7 +6,19 @@ const nextConfig: NextConfig = {
     typedRoutes: false,
   },
   images: {
-    domains: ['localhost'], // 👈 Thêm domain này
+    remotePatterns: [
+      {
+        protocol: 'http',
+        hostname: 'localhost',
+        port: '8000',
+        pathname: '/wp-content/**',
+      },
+      {
+        protocol: 'https',
+        hostname: process.env.NEXT_PUBLIC_WP_HOSTNAME || 'localhost',
+        pathname: '/wp-content/**',
+      },
+    ],
   },
   /* config options here */
   webpack(config) {

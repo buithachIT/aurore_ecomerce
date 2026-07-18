@@ -20,7 +20,7 @@ if( $cr_current_user instanceof WP_User ) {
 }
 ?>
 
-<div class="cr-review-form-wrap">
+<div class="cr-review-form-wrap" data-nonce="<?php echo wp_create_nonce( 'cr-upload-images-frontend' ); ?>">
 
 	<div class="cr-review-form-nav">
 		<div class="cr-nav-left">
@@ -87,7 +87,11 @@ if( $cr_current_user instanceof WP_User ) {
 			<input type="hidden" value="<?php echo esc_attr( $cr_item_id ); ?>" class="cr-review-form-item-id" />
 		</div>
 
-		<?php do_action( 'cr_review_form_rating', $cr_item_id ); ?>
+		<?php
+			$cr_hash = random_int( 0, 99 ) . '_';
+			do_action( 'cr_review_form_header', $cr_item_id, $cr_form_settings_array, $cr_hash );
+			do_action( 'cr_review_form_rating', $cr_item_id, $cr_hash );
+		?>
 
 		<div class="cr-review-form-comment">
 			<div class="cr-review-form-lbl">
@@ -119,6 +123,10 @@ if( $cr_current_user instanceof WP_User ) {
 				</div>
 			</div>
 		</div>
+
+		<?php
+			do_action( 'cr_review_form_after_name_email', $cr_form_settings_array, $cr_hash );
+		?>
 
 		<?php
 			if( $cr_form_media_enabled ) :

@@ -10,7 +10,6 @@ if (! class_exists('CR_All_Reviews')) :
 	{
 		private $shortcode_atts;
 		private $shop_page_id;
-		private $crsearch = 'crsearch';
 		private $search = '';
 		private $tags = array();
 		private $default_per_page = 10;
@@ -55,7 +54,8 @@ if (! class_exists('CR_All_Reviews')) :
 				'min_chars' => 0,
 				'avatars' => 'initials',
 				'users' => 'all',
-				'add_review' => false
+				'add_review' => 'false',
+				'schema_markup' => 'false'
 			);
 
 			if ( isset( $attributes['categories'] ) && ! is_array( $attributes['categories'] ) ) {
@@ -87,6 +87,9 @@ if (! class_exists('CR_All_Reviews')) :
 					$products = array_filter( $products, 'is_numeric' );
 					$products = array_map( 'intval', $products );
 
+					$attributes['products'] = $products;
+				} else {
+					$products = array_map( 'intval', $attributes['products'] );
 					$attributes['products'] = $products;
 				}
 			}
@@ -142,6 +145,7 @@ if (! class_exists('CR_All_Reviews')) :
 			} else {
 				$this->shortcode_atts['add_review'] = false;
 			}
+			$this->shortcode_atts['schema_markup'] = $this->shortcode_atts['schema_markup'] === 'true' ? true : false;
 		}
 
 		public function render_all_reviews_shortcode( $attributes ) {
@@ -189,7 +193,7 @@ if (! class_exists('CR_All_Reviews')) :
 					'status'       => 'approve',
 					'orderby'      => 'comment_date_gmt',
 					'order'        => $this->shortcode_atts['sort'],
-					'type__not_in' => 'cr_qna',
+					'type__not_in' => array( 'cr_qna' ),
 					'offset'       => $this->page * $limit_per_page,
 					'cache_domain' => $this->get_cache_domain()
 				);
@@ -293,6 +297,14 @@ if (! class_exists('CR_All_Reviews')) :
 				}
 				if ( function_exists( 'pll_current_language' ) ) {
 					// Polylang compatibility
+					if ( apply_filters( 'cr_reviews_polylang_merge', true ) ) {
+						foreach ( $this->shortcode_atts['products'] as $product_id ) {
+							$translationIds = PLL()->model->post->get_translations( $product_id );
+							foreach ( $translationIds as $key => $translationID ) {
+								$this->shortcode_atts['products'][] = intval( $translationID );
+							}
+						}
+					}
 					$args['lang'] = '';
 				} elseif ( has_filter( 'wpml_current_language' ) ) {
 					// WPML compatibility
@@ -492,6 +504,8 @@ if (! class_exists('CR_All_Reviews')) :
 			$return .= '<ol class="commentlist">';
 			if ( 'initials' === $this->shortcode_atts['avatars'] ) {
 				add_filter( 'get_avatar', array( 'CR_Reviews_Grid', 'cr_get_avatar' ), 10, 5 );
+			} else {
+				add_filter( 'get_avatar', array( 'CR_Reviews', 'change_avatar_class' ), 10, 6 );
 			}
 			$return .= wp_list_comments( apply_filters('ivole_product_review_list_args', array(
 				'callback' => array( 'CR_Reviews', 'callback_comments' ),
@@ -505,6 +519,8 @@ if (! class_exists('CR_All_Reviews')) :
 			)), $comments );
 			if ( 'initials' === $this->shortcode_atts['avatars'] ) {
 				remove_filter( 'get_avatar', array( 'CR_Reviews_Grid', 'cr_get_avatar' ) );
+			} else {
+				remove_filter( 'get_avatar', array( 'CR_Reviews', 'change_avatar_class' ) );
 			}
 			$return .= '<span class="cr-pagination-review-spinner"></span>';
 			$return .= '</ol>';
@@ -601,6 +617,8 @@ if (! class_exists('CR_All_Reviews')) :
 
 			if ( 'initials' === $this->shortcode_atts['avatars'] ) {
 				add_filter( 'get_avatar', array( 'CR_Reviews_Grid', 'cr_get_avatar' ), 10, 5 );
+			} else {
+				add_filter( 'get_avatar', array( 'CR_Reviews', 'change_avatar_class' ), 10, 6 );
 			}
 			$html .= wp_list_comments( apply_filters( 'ivole_product_review_list_args', array(
 				'callback' => array( 'CR_Reviews', 'callback_comments' ),
@@ -614,6 +632,8 @@ if (! class_exists('CR_All_Reviews')) :
 			) ), $comments );
 			if ( 'initials' === $this->shortcode_atts['avatars'] ) {
 				remove_filter( 'get_avatar', array( 'CR_Reviews_Grid', 'cr_get_avatar' ) );
+			} else {
+				remove_filter( 'get_avatar', array( 'CR_Reviews', 'change_avatar_class' ) );
 			}
 
 			$last_page = false;
@@ -662,12 +682,10 @@ if (! class_exists('CR_All_Reviews')) :
 				$assets_version = Ivole::CR_VERSION;
 				$disable_lightbox = 'yes' === get_option( 'ivole_disable_lightbox', 'no' ) ? true : false;
 				// Load gallery scripts on product pages only if supported.
-				if ( 'yes' === get_option( 'ivole_attach_image', 'no' ) || 'yes' === get_option( 'ivole_form_attach_media', 'no' ) ) {
-					if ( ! $disable_lightbox ) {
-						$this->enqueue_wc_script( 'photoswipe-ui-default' );
-						$this->enqueue_wc_style( 'photoswipe-default-skin' );
-						add_action( 'wp_footer', array( $this, 'cr_photoswipe' ) );
-					}
+				if ( ! $disable_lightbox ) {
+					$this->enqueue_wc_script( 'wc-photoswipe-ui-default' );
+					$this->enqueue_wc_style( 'photoswipe-default-skin' );
+					add_action( 'wp_footer', array( $this, 'cr_photoswipe' ) );
 				}
 
 				wp_register_style( 'cr-frontend-css', plugins_url( '/css/frontend.css', dirname( dirname( __FILE__ ) ) ), array(), $assets_version, 'all' );
@@ -679,10 +697,12 @@ if (! class_exists('CR_All_Reviews')) :
 					'cr_ajax_object',
 					array(
 						'ajax_url' => admin_url( 'admin-ajax.php' ),
-						'disable_lightbox' => ( $disable_lightbox ? 1 : 0 )
+						'disable_lightbox' => ( $disable_lightbox ? 1 : 0 ),
+						'flags_url' => plugin_dir_url( dirname( dirname( __FILE__ ) ) ) . 'img/flags/'
 					)
 				);
 				wp_enqueue_script( 'cr-frontend-js' );
+				do_action( 'cr_after_enqueue_allreviews_scripts' );
 			}
 		}
 
@@ -715,7 +735,7 @@ if (! class_exists('CR_All_Reviews')) :
 					'status'       => 'approve',
 					'parent'       => 0,
 					'count'        => true,
-					'type__not_in' => 'cr_qna',
+					'type__not_in' => array( 'cr_qna' ),
 					'comment__in'  => $comment_in,
 					'meta_key'     => 'rating',
 					'cache_domain' => $this->get_cache_domain()
@@ -941,6 +961,36 @@ if (! class_exists('CR_All_Reviews')) :
 				$output .= '</div>';
 				$output .= '<div class="cr-summary-separator-side"></div>';
 			}
+
+			// add structured data
+			if (
+				$this->shortcode_atts['schema_markup'] &&
+				$this->shortcode_atts['product_reviews'] &&
+				! $this->shortcode_atts['shop_reviews'] &&
+				$this->shortcode_atts['products'] &&
+				is_array( $this->shortcode_atts['products'] ) &&
+				1 === count( $this->shortcode_atts['products'] )
+			) {
+				$prod_temp = wc_get_product( $this->shortcode_atts['products'][0] );
+				if ( $prod_temp ) {
+					$prod_name = esc_html( strip_tags( $prod_temp->get_title() ) );
+					$schema = array(
+						'@context' => 'https://schema.org/',
+						'@type' => 'Product',
+						'name' => $prod_name,
+						'aggregateRating' => array(
+							'@type' => 'aggregateRating',
+							'ratingValue' => round( $average, 1 ),
+							'bestRating' => 5,
+							'ratingCount' => $all
+						)
+					);
+					$output .= '<script type="application/ld+json">';
+					$output .= wp_json_encode( $schema );
+					$output .= '</script>';
+				}
+			}
+
 			$output .= '</div>';
 			return $output;
 		}
@@ -979,8 +1029,8 @@ if (! class_exists('CR_All_Reviews')) :
 		public function tags_comments_clauses( $clauses ) {
 			global $wpdb;
 
-			$clauses['join'] .= " INNER JOIN {$wpdb->term_relationships} ON {$wpdb->comments}.comment_ID = {$wpdb->term_relationships}.object_id
-				LEFT JOIN {$wpdb->term_taxonomy} ON {$wpdb->term_relationships}.term_taxonomy_id = {$wpdb->term_taxonomy}.taxonomy = 'cr_tag'";
+			$clauses['join'] .= " INNER JOIN {$wpdb->term_relationships} AS cr_term_rel ON {$wpdb->comments}.comment_ID = cr_term_rel.object_id
+				LEFT JOIN {$wpdb->term_taxonomy} AS cr_term_tax ON cr_term_rel.term_taxonomy_id = cr_term_tax.term_taxonomy_id AND cr_term_tax.taxonomy = 'cr_tag'";
 
 			return $clauses;
 		}
@@ -1178,7 +1228,8 @@ if (! class_exists('CR_All_Reviews')) :
 					'cr_form_item_media_desc' => $cr_form_item_media_desc,
 					'cr_form_permissions' => $cr_form_permissions,
 					'cr_form_checkbox' => $cr_form_checkbox,
-					'cr_form_checkbox_text' => wp_specialchars_decode( $cr_form_checkbox_text, ENT_QUOTES )
+					'cr_form_checkbox_text' => wp_specialchars_decode( $cr_form_checkbox_text, ENT_QUOTES ),
+					'cr_form_settings_array' => $form_settings
 				),
 				'customer-reviews-woocommerce',
 				dirname( dirname( dirname( __FILE__ ) ) ) . '/templates/'
@@ -1271,6 +1322,9 @@ if (! class_exists('CR_All_Reviews')) :
 											'rating' => intval( $rating )
 										)
 									);
+									// compatibility with 'WP Comment Policy Checkbox' plugin that calls wp_die
+									remove_filter( 'preprocess_comment', 'wpcpc_verify_policy_check', 10 );
+									//
 									add_filter( 'pre_comment_approved', array( 'CR_All_Reviews', 'is_review_approved' ), 10, 2 );
 									$result = wp_new_comment( $commentdata, true );
 									remove_filter( 'pre_comment_approved', array( 'CR_All_Reviews', 'is_review_approved' ), 10 );
@@ -1340,8 +1394,49 @@ if (! class_exists('CR_All_Reviews')) :
 				'code' => 100,
 				'message' => ''
 			);
-			if( isset( $_POST['cr_item'] ) ) {
-				if( isset( $_FILES ) && is_array( $_FILES ) && 0 < count( $_FILES ) ) {
+			// check if media files attachments are allowed
+			if ( 'yes' !== get_option( 'ivole_attach_image', 'no' ) ) {
+				$return['code'] = 504;
+				$return['message'] = __( 'Error: attachment of media files is disabled in the settings', 'customer-reviews-woocommerce' );
+				wp_send_json( $return );
+				return;
+			}
+			//
+			if ( ! check_ajax_referer( 'cr-upload-images-frontend', 'cr_nonce', false ) ) {
+				$return['code'] = 507;
+				$return['message'] = __( 'Error: nonce validation failed. Please refresh the page and try again.', 'customer-reviews-woocommerce' );
+				wp_send_json( $return );
+				return;
+			}
+			// read settings for review permissions
+			$cr_form_permissions = CR_Forms_Settings::get_default_review_permissions();
+			// check if reviews are allowed
+			if ( ! in_array( $cr_form_permissions, array( 'registered', 'verified', 'anybody' ) ) ) {
+				$return['code'] = 505;
+				$return['message'] = __( 'Currently, we are not accepting new reviews or media files', 'customer-reviews-woocommerce' );
+				wp_send_json( $return );
+				return;
+			}
+			if ( isset( $_POST['cr_item'] ) ) {
+				// check if a user is logged-in and permission is 'registered'
+				// check if a user is logged-in, it is a shop review, and permission is 'verified'
+				if (
+					(
+						'registered' === $cr_form_permissions &&
+						! is_user_logged_in()
+					) ||
+					(
+						'verified' === $cr_form_permissions &&
+						0 > $_POST['cr_item'] &&
+						! is_user_logged_in()
+					)
+				) {
+					$return['code'] = 506;
+					$return['message'] = __( 'You must be logged in to upload media files', 'customer-reviews-woocommerce' );
+					wp_send_json( $return );
+					return;
+				}
+				if ( isset( $_FILES ) && is_array( $_FILES ) && 0 < count( $_FILES ) ) {
 					// check the file size
 					$attach_image_size = get_option( 'ivole_attach_image_size', 25 );
 					$max_size = 1024 * 1024 * $attach_image_size;
@@ -1354,7 +1449,7 @@ if (! class_exists('CR_All_Reviews')) :
 					// check the file type
 					$file_name_parts = explode( '.', $_FILES['cr_file']['name'] );
 					$file_ext = $file_name_parts[ count( $file_name_parts ) - 1 ];
-					if( ! CR_Reviews::is_valid_file_type( $file_ext ) ) {
+					if ( ! CR_Reviews::is_valid_file_type( $file_ext ) ) {
 						$return['code'] = 502;
 						$return['message'] = __( 'Error: accepted file types are PNG, JPG, JPEG, GIF, MP4, MPEG, OGG, WEBM, MOV, AVI', 'customer-reviews-woocommerce' );
 						wp_send_json( $return );
@@ -1363,9 +1458,9 @@ if (! class_exists('CR_All_Reviews')) :
 					// upload the file
 					$post_id = $_POST['cr_item'] ? $_POST['cr_item'] : 0;
 					$attachmentId = media_handle_upload( 'cr_file', $post_id );
-					if( !is_wp_error( $attachmentId ) ) {
+					if ( !is_wp_error( $attachmentId ) ) {
 						$upload_key = bin2hex( openssl_random_pseudo_bytes( 10 ) );
-						if( false !== update_post_meta( $attachmentId, 'cr-upload-temp-key', $upload_key ) ) {
+						if ( false !== update_post_meta( $attachmentId, 'cr-upload-temp-key', $upload_key ) ) {
 							// return to js
 							$return['attachment'] = array(
 								'id' => $attachmentId,

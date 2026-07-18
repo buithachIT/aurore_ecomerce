@@ -121,12 +121,13 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
     }
 
     public function widget($args, $instance) {
-        $instance = wp_parse_args( (array) $instance, $this->defaults );
+        $instance = (array) $instance;
         if ( empty( $args['template'] ) ) return;
         $instance = $this->replace_shortcode_keys( $instance );
 
-        $instance['title'] = apply_filters( 'widget_title', sanitize_text_field($instance['title']), $instance );
         $instance = shortcode_atts( $this->defaults, $instance );
+        $instance['title'] = apply_filters( 'widget_title', sanitize_text_field($instance['title']), $instance );
+        $instance = $this->sanitize_ordered_instance( $instance );
         
         $instance = $this->set_cache_key( $instance );
         $ordered_terms = $this->get_brands( $instance );
@@ -145,6 +146,80 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
         parent::widget( $args, $instance );
 	}
 
+    protected function sanitize_ordered_instance( $instance ) {
+        $instance = $this->get_size( 'img_width', $instance );
+        $instance = $this->get_size( 'img_height', $instance );
+
+        $instance['orderby'] = $this->sanitize_choice(
+            isset( $instance['orderby'] ) ? $instance['orderby'] : 'alphabet',
+            array( 'alphabet', 'name', 'products', 'count', 'order', 'random', 'slug', 'description' ),
+            'alphabet'
+        );
+        $instance['order'] = strtoupper( $this->sanitize_choice(
+            isset( $instance['order'] ) ? $instance['order'] : 'asc',
+            array( 'asc', 'desc' ),
+            'asc'
+        ) );
+        $instance['img_fit'] = $this->sanitize_choice(
+            isset( $instance['img_fit'] ) ? $instance['img_fit'] : 'cover',
+            array( 'cover', 'contain', 'fill', 'none' ),
+            'cover'
+        );
+        $instance['img_align'] = $this->sanitize_choice(
+            isset( $instance['img_align'] ) ? $instance['img_align'] : 'above',
+            array( 'above', 'left', 'right', 'under', 'none' ),
+            'above'
+        );
+        $instance['hierarchy'] = $this->sanitize_choice(
+            isset( $instance['hierarchy'] ) ? $instance['hierarchy'] : 'all',
+            array( 'top', 'children', 'expand', 'by_click', 'all', 'current_child' ),
+            'all'
+        );
+        $instance['include'] = $this->sanitize_id_list( isset( $instance['include'] ) ? $instance['include'] : '' );
+        $instance['exclude'] = $this->sanitize_id_list( isset( $instance['exclude'] ) ? $instance['exclude'] : '' );
+        $instance['brands_include'] = isset( $instance['brands_include'] ) && is_scalar( $instance['brands_include'] )
+            ? sanitize_text_field( $instance['brands_include'] )
+            : '';
+
+        foreach ( array(
+            'use_name', 'featured_first', 'count', 'img_display', 'hide_empty',
+            'out_of_stock', 'category_only', 'show_all', 'slider'
+        ) as $key ) {
+            if ( array_key_exists( $key, $instance ) ) {
+                $instance[$key] = brfr_sanitize_shortcode_bool( $instance[$key] );
+            }
+        }
+
+        if ( array_key_exists( 'style', $instance ) ) {
+            $instance['style'] = $this->sanitize_choice( $instance['style'], array( 'vertical', 'horizontal' ), 'vertical' );
+        }
+        if ( array_key_exists( 'groupby', $instance ) ) {
+            $instance['groupby'] = $this->sanitize_choice( $instance['groupby'], array( 'alphabet', 'category', 'none' ), 'alphabet' );
+        }
+        if ( array_key_exists( 'column', $instance ) ) {
+            $instance['column'] = max( 1, min( 100, absint( $instance['column'] ) ) );
+        }
+        if ( array_key_exists( 'per_row', $instance ) ) {
+            $instance['per_row'] = max( 1, min( 100, absint( $instance['per_row'] ) ) );
+        }
+        if ( array_key_exists( 'brands_number', $instance ) ) {
+            $instance['brands_number'] = empty( $instance['brands_number'] ) ? '' : min( 10000, absint( $instance['brands_number'] ) );
+        }
+        foreach ( array( 'padding', 'margin', 'border_width', 'slides_to_scroll' ) as $key ) {
+            if ( array_key_exists( $key, $instance ) ) {
+                $instance[$key] = empty( $instance[$key] ) ? '' : min( 10000, absint( $instance[$key] ) );
+            }
+        }
+        if ( array_key_exists( 'border_color', $instance ) ) {
+            $instance['border_color'] = sanitize_hex_color( $instance['border_color'] );
+            if ( empty( $instance['border_color'] ) ) {
+                $instance['border_color'] = '#000000';
+            }
+        }
+
+        return $instance;
+    }
+
 	public function update( $new_instance, $old_instance ) {
         $instance = parent::update( $new_instance, $old_instance );
         // $instance['brands_include'] = empty( $_REQUEST['berocket_brand'] ) ? '' : serialize( $_REQUEST['berocket_brand'] );
@@ -159,8 +234,16 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
     protected function form_query( $atts ) {
         // raw query to order taxonomy terms by multiple meta values
         global $wpdb, $wp_query;
-        $hide_empty = empty( $atts['hide_empty'] ) ? '' : "AND tt.count <> ''";
+
+        $wc_term_ids = wc_get_product_visibility_term_ids();
+        $hide_empty = empty( $atts['hide_empty'] ) ? '' : " AND tt.count <> '' AND tm_hidden.object_id NOT IN (
+            SELECT object_id
+            FROM {$wpdb->prefix}term_relationships
+            WHERE term_taxonomy_id IN (" . $wc_term_ids['exclude-from-catalog'] . ")
+        )";
+        $hide_empty_join = empty( $atts['hide_empty'] ) ? '' : " LEFT JOIN {$wpdb->prefix}term_relationships AS tm_hidden ON tt.term_taxonomy_id = tm_hidden.term_taxonomy_id";
         $match_id_list = '/^[0-9, .]*$/';
+        
         $exclude = empty( $atts['exclude'] ) || !preg_match( $match_id_list, $atts['exclude'] ) ? '' : "AND t.term_id NOT IN ({$atts['exclude']})";
         $include = empty( $atts['include'] ) || !preg_match( $match_id_list, $atts['include'] ) ? '' : "AND t.term_id IN ({$atts['include']})";
         $order = strtoupper( $atts['order'] ) == 'DESC' ? 'DESC' : 'ASC';
@@ -172,16 +255,20 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
             $brands_terms_id = array(0);
         }
         $include = ( empty( $include ) ? '' : $include . ' ') . 'AND t.term_id IN ('.implode(',', $brands_terms_id).')';
-        
+
         $query = array(
-            'select' => "SELECT t.slug, tt.description, t.term_id, t.name, tt.count, tm_image.meta_value as image, tm_tooltip.meta_value AS tooltip",
+            'select' => "SELECT MIN(t.slug) as slug, MIN(tt.description) as description, 
+                        MIN(t.term_id) as term_id, MIN(t.name) as name, MIN(tt.count) count, 
+                        MIN(tm_image.meta_value) as image, MIN(tm_tooltip.meta_value) AS tooltip",
             'from' => "FROM {$wpdb->prefix}terms AS t
                 LEFT JOIN {$wpdb->prefix}term_taxonomy AS tt ON t.term_id = tt.term_id
                 LEFT JOIN {$wpdb->prefix}termmeta AS tm_image ON t.term_id = tm_image.term_id AND tm_image.meta_key='brand_image_url'
-                LEFT JOIN {$wpdb->prefix}termmeta AS tm_tooltip ON t.term_id = tm_tooltip.term_id AND tm_tooltip.meta_key='br_brand_tooltip'",
+                LEFT JOIN {$wpdb->prefix}termmeta AS tm_tooltip ON t.term_id = tm_tooltip.term_id AND tm_tooltip.meta_key='br_brand_tooltip'
+                {$hide_empty_join}",
             'orderby' => array(),
             'where' => "WHERE tt.taxonomy='$taxonomy' $include $exclude $hide_empty",
             'limit' => '',
+            'group' => 'GROUP BY tt.term_taxonomy_id'
         );
 
         if ( !empty( $atts['hierarchy'] ) ) {
@@ -220,16 +307,19 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
             $brands_include_checked = array();
             foreach($brands_include as $brand_include) {
                 if( ! empty($brand_include) ) {
-                    $brands_include_checked[] = trim($brand_include);
+                    $brands_include_checked[] = sanitize_title_for_query(trim($brand_include));
                 }
             }
-            $query['where'] .= " AND t.name IN ('" . implode("','", $brands_include_checked) . "')";
+            if ( ! empty( $brands_include_checked ) ) {
+                $query['where'] .= " AND t.slug IN ('" . implode( "','", array_map( 'esc_sql', $brands_include_checked ) ) . "')";
+            }
             // $query['where'] .= " AND t.term_id IN ('" . implode( "', '", unserialize( $atts['brands_include'] ) ) . "')";
         }
 
         if ( !empty( $atts['featured_first'] ) ) {
+            $query['select'] .= ', MIN(tm_featured.meta_value) as featured';
             $query['from'] .= " LEFT JOIN {$wpdb->prefix}termmeta AS tm_featured ON t.term_id = tm_featured.term_id AND tm_featured.meta_key='br_brand_featured'";
-            $query['orderby'][] = "cast(tm_featured.meta_value AS unsigned) DESC";
+            $query['orderby'][] = "cast(MIN(tm_featured.meta_value) AS unsigned) DESC";
         }
 
         switch ( $atts['orderby'] ) {
@@ -238,26 +328,27 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
                 break;
 
             case 'order':
+                $query['select'] .= ', MIN(tm_order.meta_value) as order_val';
                 $query['from'] .= " LEFT JOIN {$wpdb->prefix}termmeta AS tm_order ON t.term_id = tm_order.term_id AND tm_order.meta_key='br_brand_order'";
-                $query['orderby'][] = "cast(tm_order.meta_value as unsigned) $order, t.name ASC";
+                $query['orderby'][] = "cast(MIN(tm_order.meta_value) as unsigned) $order, t.name ASC";
                 break;
 
             case 'count':
             case 'products':
-                $query['orderby'][] = "tt.count $order, t.name ASC";
+                $query['orderby'][] = "count $order, name ASC";
                 break;
 
             case 'alphabet':
             case 'name':
-                $query['orderby'][] = "t.name $order";
+                $query['orderby'][] = "name $order";
                 break;
 
             case 'slug':
-                $query['orderby'][] = "t.slug $order";
+                $query['orderby'][] = "slug $order";
                 break;
 
             case 'description':
-                $query['orderby'][] = "tt.description $order";
+                $query['orderby'][] = "description $order";
                 break;
 
             default:
@@ -269,7 +360,7 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
 
     protected function form_query_add_category( $query, $atts ) {
         global $wpdb;
-        $query['select'] .= ", tm_cat.meta_value as category";
+        $query['select'] .= ", MIN(tm_cat.meta_value) as category";
         $query['from'] .= " LEFT JOIN {$wpdb->prefix}termmeta AS tm_cat ON t.term_id = tm_cat.term_id AND tm_cat.meta_key='br_brand_category'";
         return $query;
     }
@@ -321,10 +412,10 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
 
     protected function get_brands( $atts ) {
         $BeRocket_product_brand = BeRocket_product_brand::getInstance();
-        $cached_terms = $BeRocket_product_brand->get_from_cache( $atts['cache_key'] );
+        $cached_terms = $BeRocket_product_brand->get_from_cache( $atts['cache_storage_key'] );
         if( !empty( $cached_terms ) ) {
             // bd('from cache');
-            return $cached_terms;
+            //return $cached_terms;
         } 
         // else {
         //     bd('from cache');            
@@ -333,9 +424,8 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
         global $wpdb;
         $query = $this->form_query( $atts );
         $orderby = empty( $query['orderby'] ) ? '' : 'ORDER BY ' . implode( ', ', $query['orderby'] );
-        // bd("{$query['select']} {$query['from']} {$query['where']} $orderby {$query['limit']}");
-        
-        $terms = $wpdb->get_results( "{$query['select']} {$query['from']} {$query['where']} $orderby {$query['limit']}" );
+        // bd("{$query['select']} {$query['from']} {$query['where']} {$query['group']} $orderby {$query['limit']}");
+        $terms = $wpdb->get_results( "{$query['select']} {$query['from']} {$query['where']} {$query['group']} $orderby {$query['limit']}" );
         if( empty( $terms ) || !is_array($terms) ) return array();
         if ( !empty( $atts['out_of_stock'] ) ) {
             foreach ( $terms as $i => $term ) {
@@ -376,7 +466,7 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
 
         $terms = $this->sort_terms( $terms, $atts );
 
-        $BeRocket_product_brand->set_to_cache( $atts['cache_key'], $terms );
+        $BeRocket_product_brand->set_to_cache( $atts['cache_storage_key'], $terms );
         return $terms;
     }
 
@@ -389,9 +479,6 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
             $instance['border_color'] = "#{$instance['border_color']}";
         }
 
-        $instance = $this->get_size( 'imgw', $instance );
-        $instance = $this->get_size( 'imgh', $instance );
-
         return $instance;
     }
 
@@ -400,7 +487,7 @@ class BeRocket_Brand_Base_Ordered_Widget extends BeRocket_Brand_Base_Widget {
         foreach ( $term->children as $id ) {
             $child_term = $all_terms[$id];
             $has_children = brfr_add_children_arrow( $child_term );
-            echo "<li class='{$has_children['class']}'><i class='fas fa-chevron-right br_brand_children_arrow_right'></i><span class='br_child_brand_name'><a href='{$child_term->link}'>{$child_term->name}</a><span class='br_brand_count'>({$child_term->count_posts})</span></span>{$has_children['arrow']}";
+            echo "<li class='" . esc_attr( $has_children['class'] ) . "'><i class='fas fa-chevron-right br_brand_children_arrow_right'></i><span class='br_child_brand_name'><a href='" . esc_url( $child_term->link ) . "'>" . esc_html( $child_term->name ) . "</a><span class='br_brand_count'>(" . absint( $child_term->count_posts ) . ")</span></span>{$has_children['arrow']}";
             if ( !empty( $child_term->children ) ) self::show_children( $all_terms, $child_term );
             echo '</li>';
         }

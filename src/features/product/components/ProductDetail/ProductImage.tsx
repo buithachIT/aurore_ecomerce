@@ -15,14 +15,14 @@ export default function ProductImage({ product }: { product: ProductType }) {
     useProductContext();
   const [hoveredImage, setHoveredImage] = useState<string | null>(null);
 
-  useEffect(() => {
-    setSelectedImage(galleryImages[0]);
-  }, []);
-
   const galleryImages = useMemo(() => {
     if (isVariableProduct(product)) {
       const p = product as SimpleProduct | VariableProduct;
-      return p.galleryImages?.nodes.map((img) => img.sourceUrl ?? '') ?? [];
+      return (
+        p.galleryImages?.nodes
+          .map((img) => img.sourceUrl ?? '')
+          .filter((url): url is string => !!url) ?? []
+      );
     }
     return [];
   }, [product]);
@@ -39,11 +39,22 @@ export default function ProductImage({ product }: { product: ProductType }) {
     return [];
   }, [product]);
 
+  const featuredImage = product.image?.sourceUrl ?? null;
+
   const allImages = useMemo(() => {
-    const combined = galleryImages.concat(variantImages);
-    const unique = Array.from(new Set(combined));
-    return unique;
-  }, [galleryImages, variantImages]);
+    const combined = [
+      ...(featuredImage ? [featuredImage] : []),
+      ...galleryImages,
+      ...variantImages,
+    ];
+    return Array.from(new Set(combined.filter(Boolean)));
+  }, [featuredImage, galleryImages, variantImages]);
+
+  useEffect(() => {
+    if (!selectedImage && allImages[0]) {
+      setSelectedImage(allImages[0]);
+    }
+  }, [allImages, selectedImage, setSelectedImage]);
 
   const handleImageClick = (imageUrl: string) => {
     setSelectedImage(imageUrl);

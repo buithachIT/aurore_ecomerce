@@ -10,6 +10,9 @@ var brBrandSliderInit;
                 slidesToShow = 1;
             }
             let thisSlidesToScroll = slidesToScroll;
+            if( typeof($data['slides_to_scroll']) != 'undefined' ) {
+                thisSlidesToScroll = $data['slides_to_scroll'];
+            }
             if( thisSlidesToScroll > slidesToShow ) {
                 thisSlidesToScroll = slidesToShow;
             }
@@ -39,7 +42,7 @@ var brBrandSliderInit;
             brBrandInitSliderElement($(this), $(this).parents('.br_product_list_slider').first().data());
         });
     }
-    $(document).ready( brBrandSliderInit );
+    $(document).on( 'ready', brBrandSliderInit );
     $( document ).on( "ajaxComplete", brBrandSliderInit );
     document.addEventListener("br_update_et_pb_brands_products_list", brBrandSliderInit);
 })(jQuery);

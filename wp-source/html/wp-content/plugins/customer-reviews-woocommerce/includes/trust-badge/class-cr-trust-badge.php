@@ -55,9 +55,9 @@ if (! class_exists('CR_Trust_Badge')) :
 				}
 			}
 			if ( isset( $attributes['color'] ) ) {
-				$color = str_replace( ' ', '', $attributes['color'] );
+				$color = trim( $attributes['color'] );
 				$color = strtolower( $color );
-				if( preg_match( '/#([a-f0-9]{3}){1,2}\b/i', $color ) ) {
+				if ( preg_match( '/^#([a-f0-9]{3}){1,2}$/i', $color ) ) {
 					$attributes['color'] = $color;
 				} else {
 					$attributes['color'] = '';
@@ -127,9 +127,9 @@ if (! class_exists('CR_Trust_Badge')) :
 			$badge_border = $block_attributes['badge_border'] ? 'yes': 'no';
 
 			$badge_color = $block_attributes['badge_color'];
-			$color = str_replace( ' ', '', $badge_color );
+			$color = trim( $badge_color );
 			$color = strtolower( $badge_color );
-			if( !preg_match( '/#([a-f0-9]{3}){1,2}\b/i', $color ) ) {
+			if ( !preg_match( '/^#([a-f0-9]{3}){1,2}$/i', $color ) ) {
 				$color = '';
 			}
 			$storeStats = self::get_store_stats( Ivole_Email::get_blogurl(), false );
@@ -394,7 +394,7 @@ if (! class_exists('CR_Trust_Badge')) :
 						'status' => 'approve',
 						'parent' => 0,
 						'count' => true,
-						'type__not_in' => 'cr_qna'
+						'type__not_in' => array( 'cr_qna' )
 					);
 					if ( function_exists( 'pll_current_language' ) ) {
 						// Polylang compatibility - Trust Basdges should display count of reviews in all languages
@@ -428,7 +428,7 @@ if (! class_exists('CR_Trust_Badge')) :
 						'post__in'     => CR_Reviews_List_Table::get_shop_page(),
 						'meta_key'    => 'rating',
 						'count'       => true,
-						'type__not_in' => 'cr_qna'
+						'type__not_in' => array( 'cr_qna' )
 					);
 					$sto_revs = array();
 					for( $i = 1; $i < 6; $i++ ) {

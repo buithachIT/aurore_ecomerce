@@ -51,10 +51,12 @@ if ( ! class_exists( 'CR_Email_Func' ) ) :
 					// check if an item needs to be skipped because none of categories it belongs to has been enabled for reminders
 					if( $enabled_for === 'categories' ) {
 						$skip = true;
-						foreach ( $categories as $category_id => $category ) {
-							if( in_array( $category->term_id, $enabled_categories ) ) {
-								$skip = false;
-								break;
+						if ( $categories && is_array( $categories ) ) {
+							foreach ( $categories as $category_id => $category ) {
+								if( in_array( $category->term_id, $enabled_categories ) ) {
+									$skip = false;
+									break;
+								}
 							}
 						}
 						if( $skip ) {
@@ -169,10 +171,12 @@ if ( ! class_exists( 'CR_Email_Func' ) ) :
 							$idens = array();
 							// save native WooCommerce categories associated with the product as tags
 							// save mapping of native WooCommerce categories to Google taxonomy as categories
-							foreach ($categories as $category) {
-								$tags[] = $category->name;
-								if( isset( $categories_mapping[$category->term_id] ) && $categories_mapping[$category->term_id] > 0 ) {
-									$cats[] = $categories_mapping[$category->term_id];
+							if ( $categories && is_array( $categories ) ) {
+								foreach ($categories as $category) {
+									$tags[] = $category->name;
+									if( isset( $categories_mapping[$category->term_id] ) && $categories_mapping[$category->term_id] > 0 ) {
+										$cats[] = $categories_mapping[$category->term_id];
+									}
 								}
 							}
 							$tags = array_values( array_unique( $tags ) );
@@ -273,21 +277,105 @@ if ( ! class_exists( 'CR_Email_Func' ) ) :
 			return $language;
 		}
 
-		public static function get_local_email_template( $data, $is_test ) {
-			// create an external email id
-			$ext_id = self::create_email_ext_id();
-			// create a local form
-			$form = self::create_local_form( $data, $is_test );
-			$cr_email_form_link = '';
-			if( 0 === $form['code'] ) {
-				$cr_email_form_link = esc_url( $form['text'] . '?r=' . $ext_id );
-			} else {
-				return array(
-					'code' => 1,
-					'template' => $form['text'],
-					'form_link' => '',
-					'email_id' => $ext_id
+		public static function get_local_email_template( $data, $is_test, $is_verified ) {
+			if ( $is_verified ) {
+				$ext_id = '';
+				// remove unnecessary data from the request
+				$lean_data = $data;
+				unset( $lean_data['email'] );
+				unset( $lean_data['customer'] );
+				unset( $lean_data['colors']['email'] );
+				unset( $lean_data['templateId'] );
+				unset( $lean_data['verification'] );
+				//
+				if ( ! $is_test ) {
+					unset( $lean_data['trackOpens'] );
+					unset( $lean_data['schedule'] );
+					$api_url = 'https://api.cusrev.com/v2/review-form';
+				} else {
+					unset( $lean_data['order']['items'] );
+					$api_url = 'https://api.cusrev.com/v2/test-form';
+				}
+				// get a CusRev form
+				$data_string = json_encode( $lean_data );
+				$ch = curl_init();
+				curl_setopt( $ch, CURLOPT_URL, $api_url );
+				curl_setopt( $ch, CURLOPT_RETURNTRANSFER, true );
+				curl_setopt( $ch, CURLOPT_CUSTOMREQUEST, "POST" );
+				curl_setopt( $ch, CURLOPT_POSTFIELDS, $data_string );
+				curl_setopt( $ch, CURLOPT_CONNECTTIMEOUT, 10 );
+				curl_setopt( $ch, CURLOPT_TIMEOUT, 30 );
+				curl_setopt( $ch, CURLOPT_HTTPHEADER, array(
+					'Content-Type: application/json',
+					'Content-Length: ' . strlen( $data_string ) )
 				);
+				$result = curl_exec( $ch );
+				// check response
+				if ( false === $result ) {
+					return array(
+						'code' => 1,
+						'template' => 'cURL error',
+						'form_link' => '',
+						'email_id' => $ext_id
+					);
+				} else {
+					$cr_email_form_link = '';
+					$result = json_decode( $result, true );
+					if ( ! $is_test ) {
+						// an actual order
+						if (
+							isset( $result['status'] ) &&
+							isset( $result['url'] ) &&
+							isset( $result['extId'] ) &&
+							'OK' === $result['status'] &&
+							$result['url'] &&
+							$result['extId']
+						) {
+							$cr_email_form_link = esc_url( $result['url'] );
+							$ext_id = sanitize_file_name( $result['extId'] );
+						} else {
+							return array(
+								'code' => 1,
+								'template' => isset( $result['details'] ) ? esc_html( $result['details'] ) : 'Error in response format',
+								'form_link' => '',
+								'email_id' => $ext_id
+							);
+						}
+					} else {
+						// a test
+						if (
+							isset( $result['status'] ) &&
+							isset( $result['url'] ) &&
+							'OK' === $result['status'] &&
+							$result['url']
+						) {
+							$cr_email_form_link = esc_url( $result['url'] );
+						} else {
+							return array(
+								'code' => 1,
+								'template' => isset( $result['details'] ) ? esc_html( $result['details'] ) : 'Error in response format',
+								'form_link' => '',
+								'email_id' => $ext_id
+							);
+						}
+					}
+				}
+			} else {
+				// create an external email id
+				$ext_id = self::create_email_ext_id();
+				// create a local form
+				$form = self::create_local_form( $data, $is_test );
+				$cr_email_form_link = '';
+				if( 0 === $form['code'] ) {
+					$cr_email_form_link = esc_url( $form['text'] . '?r=' . $ext_id );
+				} else {
+					return array(
+						'code' => 1,
+						'template' => $form['text'],
+						'form_link' => '',
+						'email_id' => $ext_id
+					);
+				}
 			}
 			// fetch a local email template
 			$template = wc_locate_template(
@@ -367,7 +455,12 @@ if ( ! class_exists( 'CR_Email_Func' ) ) :
 			$mailer = get_option( 'ivole_mailer_review_reminder', 'cr' );
 			if( 'wp' === $mailer ) {
 				// WP mailer
-				$data['verification'] = 'local';
+				$is_verified = ( 'yes' === get_option( 'ivole_verified_reviews', 'no' ) ) ? true : false;
+				if ( $is_verified ) {
+					$data['verification'] = 'verified';
+				} else {
+					$data['verification'] = 'local';
+				}
 				$headers = ['Content-Type: text/html; charset=UTF-8'];
 				if ( filter_var( $data['email']['from'], FILTER_VALIDATE_EMAIL ) ) {
 					$headers[] = 'From: ' . $data['email']['fromText'] . ' <' . $data['email']['from'] . '>';
@@ -378,7 +471,7 @@ if ( ! class_exists( 'CR_Email_Func' ) ) :
 				// need to enhance $data with a review button translation that is available only for the self-hosted mode
 				$data['email']['reviewBtn'] = $data_extra['reviewBtn'];
 				//
-				$message = self::get_local_email_template( $data, $is_test );
+				$message = self::get_local_email_template( $data, $is_test, $is_verified );
 				if( 0 === $message['code'] ) {
 					$message['template'] = apply_filters(
 						'cr_local_review_reminder_template',
@@ -443,7 +536,6 @@ if ( ! class_exists( 'CR_Email_Func' ) ) :
 					$api_url = 'https://api.cusrev.com/v2/test-email';
 				}
 				$data_string = json_encode( $data );
-				//error_log( $data_string );
 				$ch = curl_init();
 				curl_setopt( $ch, CURLOPT_URL, $api_url );
 				curl_setopt( $ch, CURLOPT_RETURNTRANSFER, true );
@@ -520,7 +612,6 @@ if ( ! class_exists( 'CR_Email_Func' ) ) :
 					$api_url = 'https://api.cusrev.com/v2/test-email';
 				}
 				$data_string = json_encode( $data );
-				//error_log( $data_string );
 				$ch = curl_init();
 				curl_setopt( $ch, CURLOPT_URL, $api_url );
 				curl_setopt( $ch, CURLOPT_RETURNTRANSFER, true );

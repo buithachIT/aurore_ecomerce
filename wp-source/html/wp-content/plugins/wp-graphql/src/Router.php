@@ -12,10 +12,10 @@ use WP_User;
  * @package WPGraphQL
  * @since   0.0.1
  *
- * phpcs:disable -- PHPStan annotation. 
+ * phpcs:disable -- PHPStan annotation.
  * @phpstan-import-type SerializableError from \GraphQL\Executor\ExecutionResult
  * @phpstan-import-type SerializableResult from \GraphQL\Executor\ExecutionResult
- * 
+ *
  * @phpstan-type WPGraphQLResult = SerializableResult|(\GraphQL\Executor\ExecutionResult|array<int,\GraphQL\Executor\ExecutionResult>)
  * phpcs:enable
  */
@@ -206,21 +206,6 @@ class Router {
 	}
 
 	/**
-	 * DEPRECATED: Returns whether a request is a GraphQL Request. Deprecated
-	 * because it's name is a bit misleading. This will only return if the request
-	 * is a GraphQL request coming from the HTTP endpoint. Internal GraphQL requests
-	 * won't be able to use this to properly determine if the request is a GraphQL request
-	 * or not.
-	 *
-	 * @return bool
-	 * @deprecated 0.4.1 Use Router::is_graphql_http_request instead. This now resolves to it
-	 */
-	public static function is_graphql_request() {
-		_deprecated_function( __METHOD__, '0.4.1', self::class . 'is_graphql_http_request()' );
-		return self::is_graphql_http_request();
-	}
-
-	/**
 	 * This resolves the http request and ensures that WordPress can respond with the appropriate
 	 * JSON response instead of responding with a template from the standard WordPress Template
 	 * Loading process
@@ -329,7 +314,7 @@ class Router {
 		$host_and_path = preg_replace( '#^.*?://#', '', graphql_get_endpoint_url() );
 
 		$headers = [
-			'Access-Control-Allow-Origin'  => 'http://localhost:3000',
+			'Access-Control-Allow-Origin'  => '*',
 			'Access-Control-Allow-Headers' => implode( ', ', $access_control_allow_headers ),
 			'Access-Control-Max-Age'       => '600', // cache the result of preflight requests (600 is the upper limit for Chromium).
 			'Content-Type'                 => 'application/json ; charset=' . get_option( 'blog_charset' ),
@@ -351,11 +336,25 @@ class Router {
 		/**
 		 * Send nocache headers on authenticated requests.
 		 *
+		 * Prefer the current request's viewer when available (after execution) so we
+		 * send no-cache for the request that was actually authenticated, regardless
+		 * of global user timing. Fall back to is_user_logged_in() for paths that
+		 * run before the Request exists (e.g. 403 auth error, OPTIONS).
+		 *
+		 * @see https://github.com/wp-graphql/wp-graphql/issues/3340
+		 *
 		 * @param bool $rest_send_nocache_headers Whether to send no-cache headers.
 		 *
 		 * @since 0.0.5
 		 */
-		$send_no_cache_headers = apply_filters( 'graphql_send_nocache_headers', is_user_logged_in() );
+		$request          = self::get_request();
+		$is_authenticated = $request instanceof Request
+			&& $request->app_context->viewer instanceof WP_User
+			&& $request->app_context->viewer->exists();
+		if ( ! $is_authenticated ) {
+			$is_authenticated = is_user_logged_in();
+		}
+		$send_no_cache_headers = apply_filters( 'graphql_send_nocache_headers', $is_authenticated );
 		if ( $send_no_cache_headers ) {
 			foreach ( wp_get_nocache_headers() as $no_cache_header_key => $no_cache_header_value ) {
 				$headers[ $no_cache_header_key ] = $no_cache_header_value;
@@ -452,6 +451,47 @@ class Router {
 		}
 
 		/**
+		 * Validate authentication BEFORE any GraphQL hooks fire.
+		 *
+		 * This is critical for security - we must validate/downgrade authentication
+		 * before plugins can hook in and potentially expose sensitive information
+		 * based on the (not-yet-validated) authenticated user.
+		 *
+		 * For cookie-authenticated requests:
+		 * - No nonce: User is downgraded to guest
+		 * - Invalid nonce: Returns error response immediately
+		 * - Valid nonce: Proceeds normally
+		 *
+		 * @since 2.6.0
+		 */
+		$auth_error = self::validate_http_request_authentication();
+
+		if ( is_wp_error( $auth_error ) ) {
+			/**
+			 * Filter the HTTP status code returned for authentication errors.
+			 *
+			 * By default, invalid nonce errors return 403 Forbidden. Some clients
+			 * may expect 200 with a GraphQL error response instead.
+			 *
+			 * @since 2.6.0
+			 *
+			 * @param int       $status_code The HTTP status code. Default 403.
+			 * @param \WP_Error $auth_error  The authentication error.
+			 */
+			self::$http_status_code = apply_filters( 'graphql_authentication_error_status_code', 403, $auth_error );
+			self::set_headers();
+			wp_send_json(
+				[
+					'errors' => [
+						[
+							'message' => $auth_error->get_error_message(),
+						],
+					],
+				]
+			);
+		}
+
+		/**
 		 * This action can be hooked to to enable various debug tools,
 		 * such as enableValidation from the GraphQL Config.
 		 *
@@ -480,7 +520,14 @@ class Router {
 		self::$request  = new Request();
 
 		try {
+			// Start output buffering to prevent any unwanted output from breaking the JSON response
+			// This addresses issues like plugins calling wp_print_inline_script_tag() during wp_enqueue_scripts
+			ob_start();
+
 			$response = self::$request->execute_http();
+
+			// Discard any captured output that could break the JSON response
+			ob_end_clean();
 
 			// Get the operation params from the request.
 			$params         = self::$request->get_params();
@@ -488,6 +535,10 @@ class Router {
 			$operation_name = isset( $params->operation ) ? $params->operation : '';
 			$variables      = isset( $params->variables ) ? $params->variables : null;
 		} catch ( \Throwable $error ) {
+			// Make sure to clean up the output buffer even if there's an exception
+			if ( ob_get_level() > 0 ) {
+				ob_end_clean();
+			}
 
 			/**
 			 * If there are errors, set the status to 500
@@ -574,5 +625,144 @@ class Router {
 		 * Set the response headers
 		 */
 		self::set_headers();
+	}
+
+	/**
+	 * @deprecated 0.4.1 Use Router::is_graphql_http_request instead. This now resolves to it
+	 * @todo remove in v3.0
+	 * @codeCoverageIgnore
+	 *
+	 * @return bool
+	 */
+	public static function is_graphql_request() {
+		_doing_it_wrong(
+			__METHOD__,
+			sprintf(
+				/* translators: %s is the class name */
+				esc_html__( 'This method is deprecated and will be removed in the next major version of WPGraphQL. Use %s instead.', 'wp-graphql' ),
+				esc_html( self::class . '::is_graphql_http_request()' )
+			),
+			'0.4.1'
+		);
+		return self::is_graphql_http_request();
+	}
+
+	/**
+	 * Validates HTTP request authentication BEFORE any GraphQL processing begins.
+	 *
+	 * This method provides CSRF protection for cookie-authenticated requests.
+	 * It runs before `graphql_process_http_request` and other hooks fire, ensuring
+	 * plugins cannot inadvertently expose sensitive data based on a user identity
+	 * that hasn't been validated yet.
+	 *
+	 * For cookie-authenticated requests:
+	 * - No nonce provided: User is downgraded to guest (CSRF protection)
+	 * - Invalid nonce: Returns WP_Error (caller should return error response)
+	 * - Valid nonce: Returns null (authentication preserved)
+	 *
+	 * @since 2.6.0
+	 *
+	 * @return \WP_Error|null WP_Error if invalid nonce, null otherwise.
+	 */
+	public static function validate_http_request_authentication(): ?\WP_Error {
+		/**
+		 * Only validate for logged-in users.
+		 * Guest users don't need validation - they're already unauthenticated.
+		 */
+		if ( ! is_user_logged_in() ) {
+			return null;
+		}
+
+		/**
+		 * Check if an Authorization header is present.
+		 * If so, this is likely a non-cookie auth method (JWT, Application Passwords, etc.)
+		 * which are inherently CSRF-safe and don't need nonce validation.
+		 */
+		$has_auth_header = ! empty( $_SERVER['HTTP_AUTHORIZATION'] )
+			|| ! empty( $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] );
+
+		if ( $has_auth_header ) {
+			return null;
+		}
+
+		/**
+		 * No Authorization header = cookie-based authentication.
+		 * Check for nonce in request param or header.
+		 */
+		$nonce = null;
+
+		if ( isset( $_REQUEST['_wpnonce'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$nonce = $_REQUEST['_wpnonce']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		} elseif ( isset( $_SERVER['HTTP_X_WP_NONCE'] ) ) {
+			$nonce = $_SERVER['HTTP_X_WP_NONCE']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		}
+
+		/**
+		 * Treat "falsy" nonce values as "no nonce provided".
+		 * This handles JavaScript serialization edge cases where null/undefined
+		 * get converted to strings.
+		 */
+		$empty_nonce_values = [ '', 'null', 'undefined', 'false', '0' ];
+		if ( in_array( $nonce, $empty_nonce_values, true ) ) {
+			$nonce = null;
+		}
+
+		/**
+		 * Filter whether to require a nonce for cookie-based authentication.
+		 *
+		 * By default, WPGraphQL requires a nonce (X-WP-Nonce header or _wpnonce parameter)
+		 * for cookie-authenticated requests to prevent CSRF attacks.
+		 *
+		 * @since 2.5.4
+		 *
+		 * @param bool $require_nonce Whether to require a nonce for cookie auth. Default true.
+		 * @param null $request       The Request instance (null in Router context).
+		 */
+		$require_nonce = apply_filters( 'graphql_cookie_auth_require_nonce', true, null );
+
+		/**
+		 * If nonce is not required, allow the authenticated request.
+		 */
+		if ( ! $require_nonce ) {
+			return null;
+		}
+
+		/**
+		 * No nonce provided - downgrade to guest (unless plugin prevents it).
+		 */
+		if ( null === $nonce ) {
+			/**
+			 * Allow plugins to prevent the downgrade via the graphql_authentication_errors filter.
+			 *
+			 * @param bool|null                $authentication_errors Null to allow default behavior, false to preserve auth.
+			 * @param \WPGraphQL\Request|null  $request               The Request instance (null in Router context).
+			 */
+			$filtered = apply_filters( 'graphql_authentication_errors', null, self::get_request() );
+
+			// If a plugin explicitly returned false (no errors), preserve authentication
+			if ( false === $filtered ) {
+				return null;
+			}
+
+			// Downgrade to guest
+			wp_set_current_user( 0 );
+			return null;
+		}
+
+		/**
+		 * Nonce provided - validate it.
+		 * Support both 'wp_graphql' and 'wp_rest' for backward compatibility.
+		 */
+		$nonce_valid = wp_verify_nonce( $nonce, 'wp_graphql' ) || wp_verify_nonce( $nonce, 'wp_rest' );
+
+		if ( ! $nonce_valid ) {
+			return new \WP_Error(
+				'graphql_cookie_invalid_nonce',
+				__( 'Cookie nonce is invalid', 'wp-graphql' ),
+				[ 'status' => 403 ]
+			);
+		}
+
+		return null;
 	}
 }

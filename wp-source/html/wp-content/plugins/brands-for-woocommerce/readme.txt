@@ -1,11 +1,11 @@
 === Brands for WooCommerce ===
 Plugin Name: Brands for WooCommerce
-Contributors: berocket, dholovnia
+Contributors: dholovnia, berocket
 Donate link: https://berocket.com/?utm_source=wordpress_org&utm_medium=donate&utm_campaign=product_brand
-Tags: brands, woocommerce brands, brands slider, manufacturer, brand category
+Tags: brands, woocommerce, product brands, taxonomy, widget
 Requires at least: 5.0
-Tested up to: 6.7
-Stable tag: 3.8.6
+Tested up to: 7.0.1
+Stable tag: 3.8.8.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,75 @@ If none of the previous listed actions helps you to solve the problem, then, sub
 ---
 
 == Changelog ==
+
+= 3.8.8.1 =
+* Security - Harden shortcode and widget attribute validation and output escaping
+* Security - Sanitize and escape brand tooltip and term metadata
+* Security - Add nonce and capability checks for brand order, cache and permalink actions
+* Security - Harden Brands List query parameter handling
+* Fix - Preserve legacy shortcode, template, cache and unlimited-products behavior after security hardening
+
+= 3.8.8 =
+* Enhancement - Harden locked features validation
+* Enhancement - Small speed improvement
+* Enhancement - Harden Global settings validation
+* Fix - Global settings, some options were not editable
+* Fix - PHP warnings in new framework submodule
+
+= 3.8.7.1 =
+* Enhancement - Compatibility version: Wordpress 7.0
+* Enhancement - New position for brands
+* Enhancement - Divi 5 migration
+* Enhancement - Add option to setup slides to scroll
+* Enhancement - use page content when brand ID not set
+* Fix - Brands widget names
+* Fix - Brand display in title(disable link)
+* Fix - Related settings
+* Fix - Styles issues with WordPress 7
+
+= 3.8.7 =
+* Enhancement - Compatibility version: WooCommerce 10.7
+* Fix - Plugins notice mark on BeRocket element
+* Fix - Brands order functionality
+
+= 3.8.6.9 =
+* Enhancement - Compatibility version: Wordpress 6.9.4 and WooCommerce 10.6.2
+* Fix - PHP warning in admin area
+
+= 3.8.6.8 =
+* Enhancement - Compatibility with other BeRocket plugins
+* Fix - Updater PHP error
+* Fix - Query for mariaDB
+* Fix - Widget errors
+* Fix - Slider script
+* Fix - Order brands functionality
+
+= 3.8.6.7 =
+* Fix - Issue with shortcodes and widgets for MariaDB database
+
+= 3.8.6.6 =
+* Fix - Issue with shortcodes and widgets
+
+= 3.8.6.5 =
+* Enhancement - Compatibility version: Wordpress 6.9.3 and WooCommerce 10.6
+* Fix - Catalog hidden products remove
+* Fix - Style for brand slider
+
+= 3.8.6.4 =
+* Enhancement - Compatibility version: Wordpress 6.9
+* Fix - SQL vulnerability in shortcodes
+
+= 3.8.6.3 =
+* Enhancement - Compatibility version: WooCommerce 10.3
+* Fix - New plugin framework
+
+= 3.8.6.2 =
+* Enhancement - Compatibility version: WooCommerce 10.1
+* Fix - Import/export with new WooCommerce
+* Fix - Error on activation
+
+= 3.8.6.1 =
+* Enhancement - Compatibility version: WooCommerce 10.0
 
 = 3.8.6 =
 * Enhancement - Compatibility version: WooCommerce 9.5

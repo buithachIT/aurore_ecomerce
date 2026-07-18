@@ -173,16 +173,56 @@ npm run test:ui
 
 MSW is available for network mocking in tests and development modes.
 
-## Deployment
+## CI/CD (VPS)
 
-Recommended: Vercel.
+### CI — GitHub Actions
 
-Minimum environment variables needed in deployment:
+- `.github/workflows/ci.yml` — lint, test, build on push/PR to `main`
+- `.github/workflows/deploy-vps.yml` — SSH deploy after CI succeeds (or manual `workflow_dispatch`)
 
-- NEXT_PUBLIC_CLIENT_URI
-- STRIPE_SECRET_KEY
-- NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-- NEXT_PUBLIC_BASE_URL
+### CD — your VPS
+
+Stack: Next.js + WordPress/MySQL + Caddy (`docker-compose.prod.yml`).
+
+1. On the VPS (first time):
+
+```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+sudo usermod -aG docker $USER   # re-login after this
+
+git clone https://github.com/buithachIT/aurore_ecomerce.git ~/aurore_ecomerce
+cd ~/aurore_ecomerce
+cp .env.example .env.production
+# edit .env.production (domains, DB passwords, Stripe, JWT in wp-config)
+
+# DNS: A records for FRONTEND_DOMAIN + API_DOMAIN → VPS IP
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+2. WordPress production checklist:
+
+- set `WP_HOME` / `WP_SITEURL` to `https://API_DOMAIN`
+- set `GRAPHQL_JWT_AUTH_SECRET_KEY` in `wp-config.php`
+- allow CORS origin `https://FRONTEND_DOMAIN` in `mu-plugins/custom-cors.php`
+
+3. GitHub repo secrets (Settings → Secrets → Actions):
+
+| Secret | Example |
+|--------|---------|
+| `VPS_HOST` | `1.2.3.4` |
+| `VPS_USER` | `ubuntu` |
+| `VPS_SSH_KEY` | private key (full PEM) |
+| `VPS_PORT` | `22` |
+| `VPS_APP_DIR` | `/home/ubuntu/aurore_ecomerce` |
+
+4. Flow: `git push main` → CI → Deploy VPS (`git pull` + `docker compose up -d --build`).
+
+Minimum environment variables (see `.env.example`):
+
+- `FRONTEND_DOMAIN`, `API_DOMAIN`
+- `NEXT_PUBLIC_CLIENT_URI`, `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_WP_HOSTNAME`
+- `STRIPE_*`
+- `WORDPRESS_DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`
 
 ## Troubleshooting
 

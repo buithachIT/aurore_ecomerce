@@ -1,0 +1,12 @@
+# Replace with your real domains before first deploy.
+# Point DNS A records of both hosts to this VPS IP first.
+
+{$FRONTEND_DOMAIN} {
+	encode gzip
+	reverse_proxy web:3000
+}
+
+{$API_DOMAIN} {
+	encode gzip
+	reverse_proxy wordpress:80
+}

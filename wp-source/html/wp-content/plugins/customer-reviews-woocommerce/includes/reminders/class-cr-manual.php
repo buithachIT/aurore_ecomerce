@@ -46,6 +46,7 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 			add_action( 'wp_ajax_cr_manual_review_reminder_wa', array( $this, 'manual_wa_review_reminder' ) );
 			add_action( 'wp_ajax_cr_manual_review_reminder_wa_api', array( $this, 'manual_wa_review_reminder_api' ) );
 			add_action( 'wp_ajax_cr_manual_review_reminder_conf', array( $this, 'manual_review_reminder_conf' ) );
+			add_action( 'wp_ajax_cr_manual_review_reminder_link', array( $this, 'manual_review_reminder_link' ) );
 			add_action( 'admin_enqueue_scripts', array( $this, 'include_scripts' ) );
 		}
 
@@ -56,6 +57,7 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 				$order_id = method_exists( $order, 'get_id' ) ? $order->get_id() : $order->id;
 				$consent = $order->get_meta( '_ivole_cr_consent', true );
 				$verified_reviews = get_option( 'ivole_verified_reviews', 'no' );
+				$mailer = get_option( 'ivole_mailer_review_reminder', 'wp' );
 				if (
 					'yes' === $consent ||
 					(
@@ -63,8 +65,7 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 						'no' !== $consent
 					) ||
 					(
-						'yes' !== $verified_reviews &&
-						'no' !== $consent
+						'cr' !== $mailer
 					)
 				) {
 					// Set the action button
@@ -147,6 +148,8 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 					wp_send_json( array( 'code' => 98, 'message' => __( 'Error: invalid order ID.', 'customer-reviews-woocommerce' ), 'order_id' => $order_id ) );
 				}
 
+				do_action( 'cr_reminder_manual_email_send', $order );
+
 				//qTranslate integration
 				$lang = $order->get_meta( '_user_language', true );
 				$old_lang = '';
@@ -189,21 +192,24 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 				$l_msg = '';
 				$e = new Ivole_Email( $order_id, 1 );
 				$result = $e->trigger2( $order_id, null, $schedule );
-				// logging
-				$log = new CR_Reminders_Log();
-				$l_result = $log->add(
-					$order_id,
-					'm',
-					'email',
-					$result
-				);
-				if (
-					is_array( $l_result ) &&
-					isset( $l_result['code'] ) &&
-					0 !== $l_result['code'] &&
-					isset( $l_result['text'] )
-				) {
-					$l_msg = ';<br>' . esc_html( $l_result['text'] );
+				// logging for reminders except when sent via CR Cron
+				// if sent via CR Cron, then loggin in CusRev dashboard
+				if ( ! $schedule ) {
+					$log = new CR_Reminders_Log();
+					$l_result = $log->add(
+						$order_id,
+						'm',
+						'email',
+						$result
+					);
+					if (
+						is_array( $l_result ) &&
+						isset( $l_result['code'] ) &&
+						0 !== $l_result['code'] &&
+						isset( $l_result['text'] )
+					) {
+						$l_msg = ';<br>' . esc_html( $l_result['text'] );
+					}
 				}
 				// end of logging
 
@@ -264,7 +270,10 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 		}
 
 		public function custom_orders_list_column_content( $column, $post_id ) {
-			if( 'ivole-review-reminder' === $column ) {
+			if (
+				'ivole-review-reminder' === $column &&
+				! $this->is_reminder_column_hidden()
+			) {
 				$order = wc_get_order( $post_id );
 				if ( $order ) {
 					// Check customer consent
@@ -274,10 +283,29 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 						return;
 					}
 					//count reviews that an order has received
+					$order_id = $order->get_id();
 					$args = array(
 						'count' => true,
-						'meta_key' => array( 'ivole_order', 'ivole_order_locl' ),
-						'meta_value' => $order->get_id()
+						'type' => 'review',
+						'meta_query' => array(
+							'relation' => 'OR',
+							array(
+								'key'   => 'ivole_order',
+								'value' => $order_id
+							),
+							array(
+								'key'   => 'ivole_order_locl',
+								'value' => $order_id
+							),
+							array(
+								'key'   => 'ivole_order_priv',
+								'value' => $order_id
+							),
+							array(
+								'key'   => 'ivole_order_unve',
+								'value' => $order_id
+							)
+						)
 					);
 					$reviews_count = get_comments( $args );
 					$reviews_text = '';
@@ -303,7 +331,7 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 									echo sprintf( __( 'A review reminder will be scheduled after the status is set to %s', 'customer-reviews-woocommerce' ), '\'' . $this->order_status_name . '\'' );
 								}
 							} else {
-								echo __( 'Automatic review reminders are disabled', 'customer-reviews-woocommerce' );
+								echo __( 'Automatic review reminders are disabled', 'customer-reviews-woocommerce' ) . $reviews_text;
 							}
 						} else {
 							if( !$reminder ) {
@@ -316,7 +344,7 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 										echo sprintf( __( 'A review reminder will be scheduled after the status is set to %s', 'customer-reviews-woocommerce' ), '\'' . $this->order_status_name . '\'' );
 									}
 								} else {
-									echo __( 'Automatic review reminders are disabled', 'customer-reviews-woocommerce' );
+									echo __( 'Automatic review reminders are disabled', 'customer-reviews-woocommerce' ) . $reviews_text;
 								}
 							} else {
 								//a review reminder has been sent via WP Cron
@@ -374,6 +402,22 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 				$send_button .= __( 'WhatsApp', 'customer-reviews-woocommerce' );
 				$send_button .= '<span class="dashicons dashicons-whatsapp"></span></li>';
 				//
+				$send_button .= '<li class="cr-send-link" data-tip="' . esc_attr__( 'Copy a link to an aggregated review form for this order.', 'customer-reviews-woocommerce' ) . '">';
+				$send_button .= __( 'Link', 'customer-reviews-woocommerce' );
+				$send_button .= '<span class="dashicons dashicons-admin-links"></span></li>';
+				//
+				$send_button .= '<li class="cr-send-link cr-send-link-copying">';
+				$send_button .= __( 'Copying...', 'customer-reviews-woocommerce' );
+				$send_button .= '<span class="dashicons dashicons-admin-links"></span></li>';
+				//
+				$send_button .= '<li class="cr-send-link cr-send-link-error">';
+				$send_button .= __( 'Error', 'customer-reviews-woocommerce' );
+				$send_button .= '<span class="dashicons dashicons-admin-links"></span></li>';
+				//
+				$send_button .= '<li class="cr-send-link cr-send-link-copied">';
+				$send_button .= __( 'Copied', 'customer-reviews-woocommerce' );
+				$send_button .= '<span class="dashicons dashicons-admin-links"></span></li>';
+				//
 				$send_button .= '<li class="cr-send-wa-cons"><span class="cr-send-wa-cons-msg">';
 				$send_button .= __( 'Has the customer provided a consent to receive a review invitation?', 'customer-reviews-woocommerce' );
 				$send_button .= '</span><span class="cr-send-wa-cons-btn">';
@@ -410,6 +454,7 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 					'syncing' => __( 'Syncing...', 'customer-reviews-woocommerce' ),
 					'error_code_1' => __( 'Error code 1', 'customer-reviews-woocommerce' ),
 					'error_code_2' => __( 'Error code 2 (%s).', 'customer-reviews-woocommerce' ),
+					'link_copied' => __( 'Link to the aggregated review form copied. Paste it where you need it.', 'customer-reviews-woocommerce' ),
 					'send_button' => $send_button
 				));
 
@@ -702,6 +747,107 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 			}
 		}
 
+		public function manual_review_reminder_link() {
+			if ( isset( $_POST['order_id'] ) ) {
+				$order_id = intval( $_POST['order_id'] );
+
+				if ( ! wp_verify_nonce( $_POST['nonce'], 'cr-man-rem' ) ) {
+					wp_send_json(
+						array(
+							'code' => 101,
+							'message' => __( 'A security token expired, please refresh the page and try again.', 'customer-reviews-woocommerce' ),
+							'order_id' => $order_id
+						)
+					);
+				}
+
+				if ( ! current_user_can( 'manage_woocommerce' ) ) {
+					wp_send_json(
+						array(
+							'code' => 102,
+							'message' => __( 'Your user account does not have permissions for sending review reminders.', 'customer-reviews-woocommerce' ),
+							'order_id' => $order_id
+						)
+					);
+				}
+
+				$order = wc_get_order( $order_id );
+				if ( ! $order  ) {
+					wp_send_json(
+						array(
+							'code' => 98,
+							'message' => __( 'Error: invalid order ID.', 'customer-reviews-woocommerce' )
+						)
+					);
+				}
+
+				if ( 'no' !== get_option( 'ivole_verified_reviews', 'no' ) ) {
+					wp_send_json(
+						array(
+							'code' => 99,
+							'message' => __( 'Error: links to aggregated review forms can be copied only with the self-hosted setting.', 'customer-reviews-woocommerce' )
+						)
+					);
+				}
+
+				// Check if there are any reviews for this order collected via CusRev previously
+				$existing_cr_reviews_count = get_comments(
+					array(
+						'meta_key' => 'ivole_order',
+						'meta_value' => $order_id,
+						'count' => true
+					)
+				);
+				if ( 0 < $existing_cr_reviews_count ) {
+					wp_send_json(
+						array(
+							'code' => 70,
+							'message' => __( 'Error: a link to an aggregated review form cannot be copied because reviews(s) have already been collected with a CusRev mailer for this order.', 'customer-reviews-woocommerce' )
+						)
+					);
+				}
+
+				$link = new CR_Copy_Link( $order_id );
+				$review_form = $link->get_review_form( $order_id );
+				if ( is_array( $review_form ) && count( $review_form )  > 1 ) {
+					if ( 0 !== $review_form[0] ) {
+						wp_send_json(
+							array(
+								'code' => 1,
+								'message' => 'Error: ' . $review_form[1]
+							)
+						);
+					} else {
+						// add an order note
+						$order->add_order_note(
+							__( 'CR: a link to an aggregated review form was copied manually.', 'customer-reviews-woocommerce' )
+						);
+						// success
+						wp_send_json(
+							array(
+								'code' => 0,
+								'message' => $review_form[1]
+							)
+						);
+					}
+				} else {
+					wp_send_json(
+						array(
+							'code' => 2,
+							'message' => __( 'Error: could not copy a link to an aggregated review form', 'customer-reviews-woocommerce' )
+						)
+					);
+				}
+			} else {
+				wp_send_json(
+					array(
+						'code' => 103,
+						'message' => __( 'Error: order ID is missing', 'customer-reviews-woocommerce' )
+					)
+				);
+			}
+		}
+
 		public function is_phone_exists( $order ) {
 			$shipping_phone = '';
 			$billing_phone = $order->get_billing_phone();
@@ -727,6 +873,18 @@ if ( ! class_exists( 'CR_Manual' ) ) :
 				$schedule = true;
 			}
 			return $schedule;
+		}
+
+		function is_reminder_column_hidden() {
+			$column_name = 'ivole-review-reminder';
+			$user_id = get_current_user_id();
+
+			// user meta key used by WordPress to store hidden columns for WooCommerce Orders
+			$hidden = get_user_meta( $user_id, 'managewoocommerce_page_wc-orderscolumnshidden', true );
+			if ( ! is_array( $hidden ) ) {
+				return false; // no hidden columns configured
+			}
+			return in_array( $column_name, $hidden, true );
 		}
 
 	}

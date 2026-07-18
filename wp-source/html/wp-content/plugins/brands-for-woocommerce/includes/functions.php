@@ -1,4 +1,68 @@
 <?php
+/**
+ * Parse a CSS size used by public shortcodes/widgets.
+ *
+ * Only non-negative numbers and the units supported by the plugin are accepted.
+ * Returning the number and unit separately makes it possible to escape the final
+ * HTML attribute in its output context.
+ *
+ * @param mixed  $value         Size value, optionally including a unit.
+ * @param string $fallback_unit Unit to use when the value has no suffix.
+ * @return array{value:string,units:string}
+ */
+function brfr_parse_css_size( $value, $fallback_unit = 'px' ) {
+    $allowed_units = array( 'px', '%', 'em', 'rem' );
+    $fallback_unit = strtolower( (string) $fallback_unit );
+    if ( ! in_array( $fallback_unit, $allowed_units, true ) ) {
+        $fallback_unit = 'px';
+    }
+
+    if ( ! is_scalar( $value ) ) {
+        return array( 'value' => '', 'units' => $fallback_unit );
+    }
+
+    $value = trim( (string) $value );
+    if ( '' === $value ) {
+        return array( 'value' => '', 'units' => $fallback_unit );
+    }
+
+    if ( ! preg_match( '/^(?:\d+(?:\.\d+)?|\.\d+)\s*(px|%|em|rem)?$/i', $value, $matches ) ) {
+        return array( 'value' => '', 'units' => $fallback_unit );
+    }
+
+    $number = (float) $value;
+    if ( ! is_finite( $number ) ) {
+        return array( 'value' => '', 'units' => $fallback_unit );
+    }
+
+    // Keep generated CSS and queries within a sensible range.
+    $number = min( 100000, max( 0, $number ) );
+    $number = rtrim( rtrim( number_format( $number, 4, '.', '' ), '0' ), '.' );
+    if ( '' === $number ) {
+        $number = '0';
+    }
+
+    $unit = empty( $matches[1] ) ? $fallback_unit : strtolower( $matches[1] );
+
+    return array( 'value' => $number, 'units' => $unit );
+}
+
+/**
+ * Convert a public value to a strict shortcode boolean.
+ */
+function brfr_sanitize_shortcode_bool( $value ) {
+    if ( is_bool( $value ) ) {
+        return $value ? 1 : 0;
+    }
+
+    if ( is_scalar( $value ) ) {
+        $value = strtolower( trim( (string) $value ) );
+        return in_array( $value, array( '1', 'true', 'yes', 'on' ), true ) ? 1 : 0;
+    }
+
+    return 0;
+}
+
 function brfr_adjust_brightness($hexCode, $adjustPercent) {
     $hexCode = ltrim($hexCode, '#');
 
@@ -39,9 +103,8 @@ function brfr_image_options( $args ) {
                 "label_be_for" => __('Display', 'brands-for-woocommerce'),
                 "type"         => "checkbox",
                 "name"         => "{$image_name}_display",
-                "extra"        => " id='br_brand_{$image_name}_display'",
+                "extra"        => " id='br_brand_{$image_name}_display' {$args['extra']}",
                 "class"        => "{$args['class']} br_brands_display_options",
-                "extra"        => " {$args['extra']}",
                 "value"        => 1,
             ),
             "{$image_name}_width" => array(
@@ -99,7 +162,29 @@ function brfr_select_units( $property, $default = 'px', $class = '', $extra = ''
     );
 }
 
+function brfr_register_front_assets() {
+    if ( ! wp_style_is( 'berocket_slick', 'registered' ) ) {
+        wp_register_style( 'berocket_slick', plugins_url( '../css/slick.css', __FILE__ ) );
+    }
+    if ( ! wp_script_is( 'berocket_slick', 'registered' ) ) {
+        wp_register_script( 'berocket_slick', plugins_url( '../js/slick.min.js', __FILE__ ), array( 'jquery' ) );
+    }
+    if ( ! wp_script_is( 'br_brands_slider', 'registered' ) ) {
+        wp_register_script( 'br_brands_slider', plugins_url( '../js/slider.js', __FILE__ ), array( 'berocket_slick', 'jquery' ) );
+    }
+    if ( ! wp_script_is( 'br_brands_catalog', 'registered' ) ) {
+        wp_register_script( 'br_brands_catalog', plugins_url( '../js/catalog.js', __FILE__ ), array( 'jquery' ) );
+    }
+    if ( ! wp_style_is( 'berocket_product_brand_style', 'registered' ) ) {
+        wp_register_style( 'berocket_product_brand_style', plugins_url( '../css/frontend.css', __FILE__ ), "", BeRocket_product_brand_version );
+    }
+    if ( ! wp_script_is( 'berocket_front', 'registered' ) ) {
+        wp_register_script( 'berocket_front', plugins_url( '../js/front.js', __FILE__ ), array( 'berocket_framework_tippy', 'jquery' ) );
+    }
+}
+
 function brfr_add_slider_script( $options, $class ) {
+    brfr_register_front_assets();
     if ( !wp_script_is( 'berocket_slick' ) ) {
         wp_enqueue_script( 'berocket_slick' );
     }
@@ -121,8 +206,8 @@ function brfr_add_slider_script( $options, $class ) {
         foreach($options_name as $option_name => $default_val) {
             $options_ready[$option_name] = ( isset($options[$option_name]) ? $options[$option_name] : $default_val );
         }
-        wp_enqueue_script( 'br_brands_slider' );
         wp_localize_script( 'br_brands_slider', 'bdBrandSlider', $options_ready );
+        wp_enqueue_script( 'br_brands_slider' );
     }
     if ( !wp_style_is( 'berocket_slick' ) ) {
         wp_enqueue_style( 'berocket_slick' );
@@ -181,6 +266,9 @@ function brfr_product_loop( $products, $atts ) {
         $BeRocket_product_brand = BeRocket_product_brand::getInstance();
         $options = $BeRocket_product_brand->get_option();
         $slider_data = $slider_data . ' data-slides_to_show="'.intval($columns).'"';
+        if( ! empty($atts['slides_to_scroll']) && intval($atts['slides_to_scroll']) ) {
+            $slider_data = $slider_data . ' data-slides_to_scroll="'.intval($atts['slides_to_scroll']).'"';
+        }
         echo '<style>' . brfr_add_slider_script( $options, ".$slider_class" ) . '</style>';
         echo '<script>if( typeof(brBrandSliderInit) != "undefined" ) brBrandSliderInit();</script>';
     }

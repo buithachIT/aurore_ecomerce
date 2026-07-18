@@ -6,6 +6,7 @@ require_once(plugin_dir_path( __FILE__ ).'berocket/framework.php');
 foreach ( glob( __DIR__ . "/includes/*.php" ) as $filename ) {
     include_once($filename);
 }
+include_once(plugin_dir_path( __FILE__ ) . "includes/admin/funnels.php");
 
 class BeRocket_product_brand extends BeRocket_Framework {
     public static $settings_name = 'br-product_brand-options', $taxonomy_name = 'berocket_brand';
@@ -167,6 +168,7 @@ class BeRocket_product_brand extends BeRocket_Framework {
             add_action( "wp_ajax_br_get_products", array ( $this, 'br_get_products' ) );
             add_action( "wp_ajax_br_brands_save_order", array ( $this, 'save_order' ) );
             add_action( "wp_ajax_br_brands_save_all_orders", array ( $this, 'save_all_orders' ) );
+            add_action( "wp_ajax_brbrand_divi5_preview", array ( $this, 'divi5_preview_ajax' ) );
 
             add_action( "wp_ajax_br_product_brand_settings_save", array ( $this, 'save_settings' ) );
             add_action( "woocommerce_archive_description", array ( $this, 'description' ), 5 );
@@ -198,6 +200,9 @@ class BeRocket_product_brand extends BeRocket_Framework {
             add_filter( 'wc_get_template', array($this, 'get_brands_template'), 10, 5 );
             add_filter( 'woocommerce_get_breadcrumb', array($this, 'remove_brand_crumb' ), 20, 2 );
             add_action( 'divi_extensions_init', array($this, 'divi_initialize_extension') );
+            add_action( 'et_builder_ready', array($this, 'divi_initialize_current_modules') );
+            add_action( 'divi_module_library_modules_dependency_tree', array($this, 'divi_initialize_divi5_modules') );
+            add_action( 'divi_visual_builder_assets_before_enqueue_scripts', array($this, 'divi_enqueue_divi5_assets') );
         }
         add_filter('parent_file', array($this, 'select_menu'));
         add_filter('submenu_file', array($this, 'select_submenu'));
@@ -355,7 +360,7 @@ class BeRocket_product_brand extends BeRocket_Framework {
 
 				'rewrite' => array( 
                     'slug' => $category_base . ( empty($permalink_option) ? __( 'brands', 'brands-for-woocommerce' ) : $permalink_option ), 
-                    'with_front' => true, 
+                    'with_front' => false, 
                     'hierarchical' => true 
                 )
 			)
@@ -372,14 +377,10 @@ class BeRocket_product_brand extends BeRocket_Framework {
         $options = $this->get_option();
 
         BeRocket_tooltip_display::$load_tippy = true;
-        wp_register_style( 'berocket_slick', plugins_url( 'css/slick.css', __FILE__ ) );
-        wp_register_script( 'berocket_slick', plugins_url( 'js/slick.min.js', __FILE__ ), array( 'jquery' ) );
-        wp_register_script( 'br_brands_slider', plugins_url( 'js/slider.js', __FILE__ ), array( 'berocket_slick', 'jquery' ) );
-        wp_register_script( 'br_brands_catalog', plugins_url( 'js/catalog.js', __FILE__ ), array( 'jquery' ) );
-        wp_register_style( 'berocket_product_brand_style', plugins_url( 'css/frontend.css', __FILE__ ), 
-            "", BeRocket_product_brand_version );
-        wp_register_script( 'berocket_front', plugins_url( 'js/front.js',  __FILE__ ), 
-            array( 'berocket_framework_tippy', 'jquery' ) );
+        add_action('wp_footer', array($this, 'load_scripts_in_footer'), 10);
+    }
+    public function load_scripts_in_footer() {
+        brfr_register_front_assets();
 
         wp_enqueue_style( 'berocket_product_brand_style' );
         wp_enqueue_style( 'berocket_tippy' );
@@ -558,18 +559,19 @@ class BeRocket_product_brand extends BeRocket_Framework {
             $next_title   = __( 'Level down', 'brands-for-woocommerce' );
             $nonce        = wp_create_nonce('br_brands_save_order');
             return 
-                "<a href='#order-up' class='berocket_post_set_new_sortable br_brand_order' title='$prev_title'>
+                "<div class='berocket_brand_sortable_tax'>
+                <a href='#order-up' class='berocket_tax_set_new_sortable br_brand_order' title='$prev_title'>
                     <i class='fa fa-arrow-up'></i>
                 </a>
-                <span class='berocket_post_set_new_sortable_input'>
+                <span class='berocket_tax_set_new_sortable_input'>
                     <input class='br_brand_order_input' type='number' min='0' value='$order' />
-                    <a class='berocket_post_set_new_sortable_set br_brand_order_save fa fa-arrow-circle-right' data-nonce='{$nonce}' data-term_id='$term_id' href='#order-set' title='$save_title'></a>
+                    <a class='berocket_tax_set_new_sortable_set br_brand_order_save fa fa-arrow-circle-right' data-nonce='{$nonce}' data-term_id='$term_id' href='#order-set' title='$save_title'></a>
                     <div class='br_brand_order_wait'>$saving_title</div>
                 </span>
-                <a href='#order-down' class='berocket_post_set_new_sortable br_brand_order' title='$next_title'>
+                <a href='#order-down' class='berocket_tax_set_new_sortable br_brand_order' title='$next_title'>
                     <i class='fa fa-arrow-down'></i>
                 </a>
-                <i class='fa fa-bars ui-sortable-handle br-brands-sortable-handler'></i>";
+                <i class='fa fa-bars ui-sortable-handle br-brands-sortable-handler'></i></div>";
 
             // return $value = '<span class="br-sorted-holder"><i class="fas fa-arrows-alt-v"></i></span>' . get_term_meta( $term_id, 'br_brand_order', true );
         }
@@ -640,10 +642,13 @@ class BeRocket_product_brand extends BeRocket_Framework {
     }
 
     public function save_permalink_option() {
-        if ( isset( $_POST['berocket_brands_permalink'] ) ) {
-            $option_values = $_POST['berocket_brands_permalink'];
-            update_option( 'berocket_brands_permalink', $option_values );
-        }
+        if ( ! isset( $_POST['berocket_brands_permalink'] ) ) return;
+        if ( ! current_user_can( 'manage_options' ) ) return;
+        if ( empty( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== strtoupper( $_SERVER['REQUEST_METHOD'] ) ) return;
+
+        check_admin_referer( 'update-permalink' );
+        $option_values = sanitize_title_with_dashes( wp_unslash( $_POST['berocket_brands_permalink'] ) );
+        update_option( 'berocket_brands_permalink', $option_values );
     }
 
     private function get_fields( $term_id = false ) {
@@ -654,32 +659,37 @@ class BeRocket_product_brand extends BeRocket_Framework {
             $value = $term_id ? get_term_meta( $term_id, $name, true ) : 
                 ( isset( $attribute['default'] ) ? $attribute['default'] : '' );
             $type = $attribute['type'];
+            $name_attr = esc_attr( $name );
+            $type_attr = esc_attr( $type );
+            $label = esc_html( $attribute['label'] );
+            $value_attr = is_scalar( $value ) ? esc_attr( $value ) : '';
 
             $fields .= ( $pagenow == 'edit-tags.php' ) ?
-                    "<div class='form-field term-$name-wrap'>
-                        <label class='br_brand_$type' for='$name'>{$attribute['label']}</label>"
-                    : "<tr class='form-field term-$name-wrap'>
-                        <th scope='row'><label class='br_brand_$type' for='$name'>{$attribute['label']}</label></th>
+                    "<div class='form-field term-{$name_attr}-wrap'>
+                        <label class='br_brand_{$type_attr}' for='{$name_attr}'>{$label}</label>"
+                    : "<tr class='form-field term-{$name_attr}-wrap'>
+                        <th scope='row'><label class='br_brand_{$type_attr}' for='{$name_attr}'>{$label}</label></th>
                         <td>";
 
             switch ( $type ) {
                 case 'image':
+                    $image_value = is_scalar( $value ) ? esc_url_raw( $value ) : '';
                     $select_upload = $value ? 
-                        berocket_font_select_upload( '', 'br_brand_options_ajax_load_icon', $attribute['image_name'], @ $value, false) 
+                        berocket_font_select_upload( '', 'br_brand_options_ajax_load_icon', $attribute['image_name'], $image_value, false)
                         : berocket_font_select_upload( '', 'br_brand_options_ajax_load_icon', $attribute['image_name'], '', false);
                     $fields .=  
-                        "<div id='$name' class='br_brands_image'>$select_upload</div>";
+                        "<div id='{$name_attr}' class='br_brands_image'>$select_upload</div>";
                     break;
                  
                 case 'color':
                     $fields .=  
-                        "<input type='text' id='$name' name='$name' value='$value' class='br_brand_colorpicker' />";
+                        "<input type='text' id='{$name_attr}' name='{$name_attr}' value='{$value_attr}' class='br_brand_colorpicker' />";
                     break;
                  
                 case 'checkbox':
                     $is_checked = empty( $value ) ? '' : 'checked="checked"';
                     $fields .=  
-                        "<input type='checkbox' id='$name' name='$name' value='1' $is_checked />";
+                        "<input type='checkbox' id='{$name_attr}' name='{$name_attr}' value='1' $is_checked />";
                     break;
                  
                 case 'products_selector':
@@ -697,7 +707,10 @@ class BeRocket_product_brand extends BeRocket_Framework {
                     break;
 
                 case 'category_checklist':
-                    $cat_ids = empty($value) ? array() : array_map( function($v) { $term = get_term_by( 'name', $v, 'product_cat' ); return $term->term_id; }, $value );
+                    $cat_ids = empty( $value ) || ! is_array( $value ) ? array() : array_filter( array_map( function( $v ) {
+                        $term = get_term_by( 'name', $v, 'product_cat' );
+                        return $term instanceof WP_Term ? $term->term_id : 0;
+                    }, $value ) );
 
                     $fields .=  '<ul class="br_brand_product_categories">' 
                         . wp_terms_checklist( 0, array( 
@@ -711,13 +724,13 @@ class BeRocket_product_brand extends BeRocket_Framework {
 
                 default:
                     $args = empty( $attribute['attributes'] ) ? '' 
-                        : implode( ' ', array_map( function( $key, $value ) { return "$key='$value'";}, 
+                        : implode( ' ', array_map( function( $key, $value ) { return esc_attr( $key ) . "='" . esc_attr( $value ) . "'";},
                             array_keys( $attribute['attributes'] ), $attribute['attributes'] ) );
-                    $fields .= "<input name='$name' id='$name' type='{$attribute['type']}' value='$value' $args />";
+                    $fields .= "<input name='{$name_attr}' id='{$name_attr}' type='{$type_attr}' value='{$value_attr}' $args />";
                     break;
              }
             if ( !empty( $attribute['description'] ) ) {
-                $fields .= "<p>{$attribute['description']}</p>";
+                $fields .= '<p>' . esc_html( $attribute['description'] ) . '</p>';
             }
             $fields .= ( $pagenow == 'edit-tags.php' ) ? '</div>' : '</td></tr>' ; 
         }
@@ -740,36 +753,49 @@ class BeRocket_product_brand extends BeRocket_Framework {
                 case 'image':
                     $image_name = $attribute['image_name'];
                     if ( isset( $_POST[$image_name] ) ) {
-                        update_term_meta( $term_id, $name, $_POST[$image_name] );
+                        $image_url = is_scalar( $_POST[$image_name] ) ? esc_url_raw( wp_unslash( $_POST[$image_name] ) ) : '';
+                        update_term_meta( $term_id, $name, $image_url );
                     }
                     break;
              
                 case 'checkbox':
-                    if ( !empty( $_POST[$name] ) ) {
-                        update_term_meta( $term_id, $name, $_POST[$name] );
-                    } else {
-                        update_term_meta( $term_id, $name, false );
-                    }
+                    update_term_meta( $term_id, $name, empty( $_POST[$name] ) ? 0 : 1 );
                     break;
 
                 case 'category_checklist':
-                    if ( !empty( $_POST[$name] ) && !empty( $_POST[$name]['product_cat'] ) ) {
-                        update_term_meta( $term_id, $name, $_POST[$name]['product_cat'] );
-                    } else {
-                        update_term_meta( $term_id, $name, array() );
+                    $categories = array();
+                    $posted_categories = isset( $_POST[$name]['product_cat'] ) && is_array( $_POST[$name]['product_cat'] )
+                        ? wp_unslash( $_POST[$name]['product_cat'] )
+                        : array();
+                    foreach ( $posted_categories as $category_name ) {
+                        $category_name = sanitize_text_field( $category_name );
+                        $category = get_term_by( 'name', $category_name, 'product_cat' );
+                        if ( $category instanceof WP_Term ) {
+                            $categories[] = $category->name;
+                        }
                     }
+                    update_term_meta( $term_id, $name, wp_slash( array_values( array_unique( $categories ) ) ) );
                     break;
 
                 case 'products_selector':
-                    if ( isset( $_POST[$name] ) ) {
-                        update_term_meta( $term_id, $name, $_POST[$name] );
-                    } else {
-                        update_term_meta( $term_id, $name, false );
-                    }
+                    $products = isset( $_POST[$name] ) ? (array) wp_unslash( $_POST[$name] ) : array();
+                    $products = array_values( array_unique( array_filter( array_map( 'absint', $products ) ) ) );
+                    update_term_meta( $term_id, $name, $products );
+                    break;
 
                 default:
                     if ( isset( $_POST[$name] ) ) {
-                        update_term_meta( $term_id, $name, $_POST[$name] );
+                        $posted_value = is_scalar( $_POST[$name] ) ? wp_unslash( $_POST[$name] ) : '';
+                        if ( 'url' === $attribute['type'] ) {
+                            $posted_value = esc_url_raw( $posted_value );
+                        } elseif ( 'hidden' === $attribute['type'] ) {
+                            $posted_value = absint( $posted_value );
+                        } elseif ( 'color' === $attribute['type'] ) {
+                            $posted_value = sanitize_hex_color( $posted_value );
+                        } else {
+                            $posted_value = sanitize_text_field( $posted_value );
+                        }
+                        update_term_meta( $term_id, $name, wp_slash( $posted_value ) );
                     }
                     break;
             }
@@ -1023,6 +1049,13 @@ class BeRocket_product_brand extends BeRocket_Framework {
                     "label" => __('Related products', 'brands-for-woocommerce'),
                     "tr_class" => "br_nowrap_label",
                     "items" => array(
+                        'related_products_display' => array(
+                            "type"  => "checkbox",
+                            "label_be_for" => __('Display', 'brands-for-woocommerce'),
+                            "name"  => "related_products_display",
+                            "value" => $this->defaults['related_products_display'],
+                            "class" => "br_brands_display_options",
+                        ),
                         'brand_products_out_of_stock' => array(
                             "type"  => "selectbox",
                             "label_be_for" => __('Out of stosck products', 'brands-for-woocommerce'),
@@ -1033,14 +1066,6 @@ class BeRocket_product_brand extends BeRocket_Framework {
                                 array( 'value' => 'date', 'text' => __( 'Show last', 'brands-for-woocommerce' ) ),
                                 array( 'value' => 'modified', 'text' => __( 'Show first', 'brands-for-woocommerce' ) ),
                             ),
-                            "class" => "br_brands_display_options",
-                        ),
-                        'related_products_display' => array(
-                            "type"  => "checkbox",
-                            "label_be_for" => __('Display', 'brands-for-woocommerce'),
-                            "name"  => "related_products_display",
-                            "value" => $this->defaults['related_products_display'],
-                            "class" => "br_brands_display_options",
                         ),
                         'related_products_columns' => array(
                             "type"         => "number",
@@ -1188,24 +1213,6 @@ class BeRocket_product_brand extends BeRocket_Framework {
                 ),
             ),
             'CSS'     => array(
-                'global_font_awesome_disable' => array(
-                    "label"     => __( 'Disable Font Awesome', "brands-for-woocommerce" ),
-                    "type"      => "checkbox",
-                    "name"      => "fontawesome_frontend_disable",
-                    "value"     => $this->defaults['global_font_awesome_disable'],
-                    'label_for' => __('Don\'t loading css file for Font Awesome on site front end. Use it only if you doesn\'t uses Font Awesome icons in widgets or you have Font Awesome in your theme.', 'brands-for-woocommerce'),
-                ),
-                'global_fontawesome_version' => array(
-                    "label"    => __( 'Font Awesome Version', "brands-for-woocommerce" ),
-                    "name"     => "fontawesome_frontend_version",
-                    "type"     => "selectbox",
-                    "options"  => array(
-                        array('value' => '', 'text' => __('Font Awesome 4', 'brands-for-woocommerce')),
-                        array('value' => 'fontawesome5', 'text' => __('Font Awesome 5', 'brands-for-woocommerce')),
-                    ),
-                    "value"    => $this->defaults['global_fontawesome_version'],
-                    "label_for" => __('Version of Font Awesome that will be used on front end. Please select version that you have in your theme', 'brands-for-woocommerce'),
-                ),
                 array(
                     "type"  => "textarea",
                     "label" => __('Custom CSS', 'brands-for-woocommerce'),
@@ -1348,8 +1355,8 @@ class BeRocket_product_brand extends BeRocket_Framework {
                 $options["{$new_key}_units"] = $units;
             }
         }
-        if ( version_compare( $previous, '3.8.1', '<' ) ) {
-            if( ! is_array($options['addons']) ) {
+        if ( ! empty($previous) && version_compare( $previous, '3.8.1', '<' ) ) {
+            if( ! isset($options['addons']) || ! is_array($options['addons']) ) {
                 $options['addons'] = array();
             }
             if( ! in_array(DIRECTORY_SEPARATOR . 'divi_shortcode' . DIRECTORY_SEPARATOR . 'divi_shortcode.php', $options['addons']) ) {
@@ -1405,9 +1412,31 @@ class BeRocket_product_brand extends BeRocket_Framework {
     }
 
     public static function get_tooltip_data( $tooltip ) {
-        if( is_array( $tooltip ) ) return $tooltip;
-        return empty( $tooltip ) ? array( 'class' => '', 'data' => '' ) 
-            : array( 'class' => 'br_brand_tippy', 'data' => "data-tippy='$tooltip'" );
+        $class = '';
+        if ( is_array( $tooltip ) ) {
+            if ( ! empty( $tooltip['class'] ) && is_scalar( $tooltip['class'] ) ) {
+                $classes = preg_split( '/\s+/', trim( (string) $tooltip['class'] ) );
+                $classes = array_filter( array_map( 'sanitize_html_class', $classes ) );
+                $class = implode( ' ', $classes );
+            }
+            $tooltip = isset( $tooltip['text'] ) ? $tooltip['text'] : ( isset( $tooltip['data'] ) ? $tooltip['data'] : '' );
+            $tooltip = preg_replace( '/^data-tippy\s*=\s*([\'\"])(.*)\1$/s', '$2', (string) $tooltip );
+        }
+        $tooltip = is_scalar( $tooltip ) ? sanitize_text_field( (string) $tooltip ) : '';
+        if ( empty( $tooltip ) ) {
+            return array( 'class' => '', 'text' => '', 'data' => '' );
+        }
+        if ( empty( $class ) ) {
+            $class = 'br_brand_tippy';
+        }
+
+        // Keep the legacy `data` fragment safe for template overrides while new
+        // templates consume the plain `text` value in their own attribute context.
+        return array(
+            'class' => $class,
+            'text'  => $tooltip,
+            'data'  => "data-tippy='" . esc_attr( $tooltip ) . "'",
+        );
     }
 
     public function get_from_cache( $key ) {
@@ -1417,10 +1446,16 @@ class BeRocket_product_brand extends BeRocket_Framework {
     }
 
     public function set_to_cache( $key, $terms ) {
+        $options = $this->get_option();
+        if( empty( $options['use_cache'] ) ) {
+            return;
+        }
         set_transient( $key, $terms, $this->cache_time );
         $cache_list = get_transient( $this->cache_list );
         if ( is_array( $cache_list ) ) {
-            $cache_list[] = $key;
+            if( ! in_array($key, $cache_list) ) {
+                $cache_list[] = $key;
+            }
         } else {
             $cache_list = array( $key );
         }
@@ -1428,32 +1463,45 @@ class BeRocket_product_brand extends BeRocket_Framework {
     }
 
     public function save_order() {
-        $nonce = (empty($_REQUEST['nonce']) ? '' : $_REQUEST['nonce']);
-        if( ! wp_verify_nonce($nonce, 'br_brands_save_order') ) {
-            wp_die();
+        check_ajax_referer( 'br_brands_save_order', 'nonce' );
+        if ( ! current_user_can( 'manage_product_terms' ) ) {
+            wp_send_json_error( array( 'message' => __( 'You are not allowed to edit brands.', 'brands-for-woocommerce' ) ), 403 );
         }
-        $term_id = intval( sanitize_text_field( $_REQUEST['term_id'] ) );
-        $order   = intval( sanitize_text_field( $_REQUEST['order'] ) );
+        $term_id = isset( $_POST['term_id'] ) ? absint( $_POST['term_id'] ) : 0;
+        $order   = isset( $_POST['order'] ) ? absint( $_POST['order'] ) : 0;
+        $term = get_term( $term_id, self::$taxonomy_name );
+        if ( ! $term instanceof WP_Term ) {
+            wp_send_json_error( array( 'message' => __( 'Invalid brand.', 'brands-for-woocommerce' ) ), 400 );
+        }
 
         update_term_meta( $term_id, 'br_brand_order', $order );
         $this->clear_cache();
-        wp_die();
+        wp_send_json_success();
     }
 
     public function save_all_orders() {
-        $nonce = (empty($_REQUEST['nonce']) ? '' : $_REQUEST['nonce']);
-        if( ! wp_verify_nonce($nonce, 'br_brands_save_order') ) {
-            wp_die();
+        check_ajax_referer( 'br_brands_admin', 'nonce' );
+        if ( ! current_user_can( 'manage_product_terms' ) ) {
+            wp_send_json_error( array( 'message' => __( 'You are not allowed to edit brands.', 'brands-for-woocommerce' ) ), 403 );
         }
-        foreach ( $_REQUEST['term_ids'] as $order => $term_id ) {
-            $term_id = intval( str_replace( 'tag-', '', $term_id ) );
+        $term_ids = isset( $_POST['term_ids'] ) && is_array( $_POST['term_ids'] ) ? wp_unslash( $_POST['term_ids'] ) : array();
+        foreach ( $term_ids as $order => $term_id ) {
+            $order = absint( $order );
+            $term_id = absint( str_replace( 'tag-', '', $term_id ) );
+            $term = get_term( $term_id, self::$taxonomy_name );
+            if ( ! $term instanceof WP_Term ) continue;
             update_term_meta( $term_id, 'br_brand_order', $order );
         }
         $this->clear_cache();
-        wp_die();
+        wp_send_json_success();
     }
 
-    public function clear_cache( $needle = '' ) {
+    public $cache_cleared = false;
+    public function clear_cache( $needle = '', $force = false ) {
+        $options = $this->get_option();
+        if( ! $force && (empty( $options['use_cache'] ) || empty( $needle ) && $this->cache_cleared) ) {
+            return;
+        }
         $cache_list = get_transient( $this->cache_list );
         if ( empty( $cache_list ) || !is_array( $cache_list ) ) return;
 
@@ -1462,15 +1510,19 @@ class BeRocket_product_brand extends BeRocket_Framework {
                 delete_transient( $cache_key );
             }
         }
+        if( empty( $needle ) ) {
+            $this->cache_cleared = true;
+            delete_transient($this->cache_list);
+        }
     }
 
     public function clear_cache_ajax() {
-        $nonce = (empty($_REQUEST['nonce']) ? '' : $_REQUEST['nonce']);
-        if( ! wp_verify_nonce($nonce, 'br_brands_clear_cache') ) {
-            wp_die();
+        check_ajax_referer( 'br_brands_clear_cache', 'nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( array( 'message' => __( 'You are not allowed to clear this cache.', 'brands-for-woocommerce' ) ), 403 );
         }
-        $this->clear_cache();
-        wp_die();
+        $this->clear_cache('', true);
+        wp_send_json_success();
     }
 
     public function br_get_brands() {
@@ -1514,7 +1566,7 @@ class BeRocket_product_brand extends BeRocket_Framework {
     }
 
     public function brand_product_export_column_names( $columns ) {
-        $columns[ self::$taxonomy_name ] = __( 'Brands', 'brands-for-woocommerce' );
+        $columns[ self::$taxonomy_name ] = __( 'Brands BeRocket', 'brands-for-woocommerce' );
         return $columns;
     }
 
@@ -1526,6 +1578,7 @@ class BeRocket_product_brand extends BeRocket_Framework {
     }
 
     public function brand_product_import_mapping_default_columns( $columns ) {
+        $columns[ __( 'Brands BeRocket', 'brands-for-woocommerce' ) ] = self::$taxonomy_name;
         $columns[ __( 'Brands', 'brands-for-woocommerce' ) ] = self::$taxonomy_name;
         $columns[ 'Brands' ] = self::$taxonomy_name; // Always add English mappings.
         return $columns;
@@ -1559,6 +1612,84 @@ class BeRocket_product_brand extends BeRocket_Framework {
         if( class_exists('DiviExtension') ) {
             require_once plugin_dir_path( __FILE__ ) . 'divi/includes/BrandExtension.php';
         }
+    }
+    public function divi_initialize_current_modules() {
+        if( class_exists('ET_Builder_Module') ) {
+            require_once plugin_dir_path( __FILE__ ) . 'divi/includes/loader.php';
+        }
+    }
+    public function divi_initialize_divi5_modules( $dependency_tree ) {
+        if( class_exists('ET\Builder\Packages\ModuleLibrary\ModuleRegistration') ) {
+            require_once plugin_dir_path( __FILE__ ) . 'divi5/includes/loader.php';
+            brbrand_divi5_register_modules( $dependency_tree );
+        }
+    }
+    public function divi_enqueue_divi5_assets() {
+        if( ! function_exists('et_builder_d5_enabled') || ! et_builder_d5_enabled() ) {
+            return;
+        }
+
+        brfr_register_front_assets();
+        $options = $this->get_option();
+        wp_add_inline_style( 'berocket_slick', brfr_add_slider_script( $options, '.brcs_slider_brands' ) );
+        wp_enqueue_style( 'berocket_product_brand_style' );
+
+        $asset_path = plugin_dir_path( __FILE__ ) . 'divi5/visual-builder/build/brands-for-woocommerce-divi5.js';
+        if( ! file_exists( $asset_path ) || ! class_exists('ET\Builder\VisualBuilder\Assets\PackageBuildManager') ) {
+            return;
+        }
+
+        \ET\Builder\VisualBuilder\Assets\PackageBuildManager::register_package_build(
+            array(
+                'name'    => 'brands-for-woocommerce-divi5-visual-builder',
+                'version' => BeRocket_product_brand_version,
+                'script'  => array(
+                    'src'                => add_query_arg(
+                        array(
+                            'brbrand_ajax_url' => rawurlencode( admin_url( 'admin-ajax.php' ) ),
+                            'brbrand_action'   => 'brbrand_divi5_preview',
+                            'brbrand_nonce'    => wp_create_nonce( 'brbrand_divi5_preview' ),
+                        ),
+                        plugin_dir_url( __FILE__ ) . 'divi5/visual-builder/build/brands-for-woocommerce-divi5.js'
+                    ),
+                    'deps'               => array( 'divi-module-library', 'divi-vendor-wp-hooks', 'br_brands_slider' ),
+                    'enqueue_top_window' => false,
+                    'enqueue_app_window' => true,
+                ),
+            )
+        );
+    }
+    public function divi5_preview_ajax() {
+        if( ! check_ajax_referer( 'brbrand_divi5_preview', 'nonce', false ) ) {
+            wp_send_json_error( array( 'message' => __( 'Security check failed.', 'brands-for-woocommerce' ) ), 403 );
+        }
+
+        if( ! current_user_can( 'edit_posts' ) && ! current_user_can( 'edit_pages' ) && ! current_user_can( 'edit_theme_options' ) ) {
+            wp_send_json_error( array( 'message' => __( 'You do not have permission to preview this module.', 'brands-for-woocommerce' ) ), 403 );
+        }
+
+        $module_name = empty( $_POST['module'] ) ? '' : sanitize_text_field( wp_unslash( $_POST['module'] ) );
+        $attrs_json  = empty( $_POST['attrs'] ) ? '{}' : wp_unslash( $_POST['attrs'] );
+        $attrs       = json_decode( $attrs_json, true );
+
+        if( ! is_array( $attrs ) ) {
+            wp_send_json_error( array( 'message' => __( 'Invalid module attributes.', 'brands-for-woocommerce' ) ), 400 );
+        }
+
+        require_once plugin_dir_path( __FILE__ ) . 'divi5/includes/modules.php';
+        require_once plugin_dir_path( __FILE__ ) . 'divi5/includes/WidgetRenderer.php';
+
+        $module = brbrand_divi5_get_modules( $module_name );
+        if( empty( $module ) ) {
+            wp_send_json_error( array( 'message' => __( 'Unknown Divi module.', 'brands-for-woocommerce' ) ), 404 );
+        }
+
+        $renderer = new BrBrand_Divi5_Widget_Renderer( $module );
+        wp_send_json_success(
+            array(
+                'html' => $renderer->render_widget( $attrs ),
+            )
+        );
     }
 }
 

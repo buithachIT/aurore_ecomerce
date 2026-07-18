@@ -4,7 +4,7 @@ if ( ! class_exists( 'BeRocket_product_brand_widget' ) ) {
 		public function __construct() {
 			parent::__construct(
 				"berocket_product_brand_widget",
-				__( "WooCommerce Brand List", 'brands-for-woocommerce' ),
+				__( "BeRocket Brand List", 'brands-for-woocommerce' ),
 				array( "description" =>  __( 'List of brands', 'brands-for-woocommerce' ) )
 			);
 
@@ -12,6 +12,7 @@ if ( ! class_exists( 'BeRocket_product_brand_widget' ) ) {
 				'per_row'       => 3,
 				'brands_number' => '',
 				'slider'        => 1,
+				'slides_to_scroll' => '',
 				'padding'       => 3,
 				'margin'        => 3,
 				'border_color'  => '#000000',
@@ -28,11 +29,18 @@ if ( ! class_exists( 'BeRocket_product_brand_widget' ) ) {
 						'type'  => 'checkbox',
 						'class' => 'br_brands_checkbox_block br_brand_hide_more_options',
 						'id'    => "slider_hide_depending",
+					),
+					'slides_to_scroll' => array(
+						"title" => __( 'Slider elements to scroll', 'brands-for-woocommerce' ),
+						'type'  => 'number',
+						'min'	=> '1',
+						'class' => 'br_brands_checkbox_block br_brand_hide_more_options',
+						'id'    => "slider_hide_depending",
 					)
 				)
 			);
 
-			foreach ( array( 'show_expanded', 'expand_by_click' ) as $key ) {
+			foreach ( array( 'expand', 'by_click' ) as $key ) {
 				$this->form_fields['hierarchy']['options'][ $key ]['class'] = 'slider_hide_depending';
 			}
 
@@ -83,15 +91,16 @@ if ( ! class_exists( 'BeRocket_product_brand_widget' ) ) {
 		protected function form_query( $atts ) {
 			global $wpdb;
 			if ( ! empty( $atts['slider'] ) && $atts['slider'] == 1 ) {
-				if ( ! empty( $atts['hierarchy'] ) && in_array( $atts['hierarchy'], array(
-						'expanded',
+					if ( ! empty( $atts['hierarchy'] ) && in_array( $atts['hierarchy'], array(
+						'expand',
 						'by_click'
 					) ) ) {
 					$atts['hierarchy'] = 'all';
 				}
 			}
 			$query          = parent::form_query( $atts );
-			$query['limit'] = empty( $atts['brands_number'] ) ? '' : "LIMIT {$atts['brands_number']}";
+			$brands_number  = empty( $atts['brands_number'] ) ? 0 : min( 10000, absint( $atts['brands_number'] ) );
+			$query['limit'] = $brands_number ? $wpdb->prepare( 'LIMIT %d', $brands_number ) : '';
 
 			if ( ! empty( $atts['category_only'] ) ) {
 				$query = $this->form_query_add_category( $query, $atts );

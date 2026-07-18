@@ -223,30 +223,45 @@
 }
 
 .taxonomy-berocket_brand .column-order {
-    width: 131px;
+    width: 140px;
 }
 
 .taxonomy-berocket_brand .column-slug {
     width: auto;
 }
 
-.taxonomy-berocket_brand .column-order .berocket_post_set_new_sortable_input {
+.berocket_brand_sortable_tax {
+    display: flex;
+    align-items: center;
+}
+
+.taxonomy-berocket_brand .berocket_tax_set_new_sortable_input input {
+    padding-right: 18px!important;
+    width: 55px;
+    min-height: 30px;
+}
+
+.taxonomy-berocket_brand  .berocket_tax_set_new_sortable .fa {
+    width: 20px;
+    text-align: center;
+    font-weight: 900;
+}
+.taxonomy-berocket_brand .column-order .berocket_tax_set_new_sortable_input {
     display: inline-block;
     position: relative;
+    height: 30px;
 }
 
-.taxonomy-berocket_brand .column-order .berocket_post_set_new_sortable_input input {
-    padding-right: 20px;
-    width: 65px;
+.taxonomy-berocket_brand .striped > tbody .br-sortable-placeholder {
+    background: #fff;
 }
 
-.taxonomy-berocket_brand .column-order .berocket_post_set_new_sortable_input .berocket_post_set_new_sortable_set {
-    position: absolute;
-    right: 9px;
-    top: 9px;
+.taxonomy-berocket_brand .striped > tbody .brand-sortable-placeholder {
+    height: 40px;
+    background-color: #d6d7d7;
 }
 
-.taxonomy-berocket_brand .column-order .berocket_post_set_new_sortable_input .br_brand_order_wait {
+.taxonomy-berocket_brand .column-order .berocket_tax_set_new_sortable_input .br_brand_order_wait {
     background: rgba(255, 255, 255, 0.5);
     bottom: 0;
     color: #777;
@@ -257,6 +272,24 @@
     right: 0;
     text-align: center;
     top: 0;
+}
+
+.taxonomy-berocket_brand .column-order .berocket_tax_set_new_sortable_input .fa {
+    position: absolute;
+    right: 0;
+    height: 100%;
+    vertical-align: middle;
+    display: inline-block;
+    font-size: 1em;
+    top: 0;
+    background-color: #2271b1;
+    border-radius: 0 4px 4px 0;
+    line-height: 30px;
+    height: 30px;
+    width: 20px;
+    color: white;
+    text-align: center;
+    font-weight: 900;
 }
 
 .br_toggleswitch {
@@ -407,4 +440,7 @@ input:checked + .br_toggleswitch_slider:before {
 .br_crosssign_stem2 {
   width: 9px;
   height: 2px;
+}
+.br_framework_settings .br_line_delimiter {
+    margin-right: 0 !important;
 }

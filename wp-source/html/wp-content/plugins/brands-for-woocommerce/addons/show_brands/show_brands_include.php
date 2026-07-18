@@ -18,7 +18,7 @@ class BeRocket_brands_show_brands_class {
             'shop_name_display'          => 1,
             'shop_name_css'              => '',
             'product_display_brand'      => 1,
-            'product_display_position'   => 'after_image',
+            'product_display_position'   => 'taxonomies_list',
             'product_display_as_link'    => 1,
             'product_image_display'      => 1,
             'product_image_width'        => '64',
@@ -64,7 +64,7 @@ class BeRocket_brands_show_brands_class {
     public function update_version( $options, $previous ) {
         $default_options = array(
             'product_display_brand' => '1',
-            'product_display_position' => 'after_title',
+            'product_display_position' => 'taxonomies_list',
             'product_image_display' => '1',
             'product_image_width' => '35',
             'product_image_width_units' => '%',
@@ -121,8 +121,10 @@ class BeRocket_brands_show_brands_class {
                         array("value" => "after_image", "text" => __( 'After Image', 'brands-for-woocommerce' )),
                         array("value" => "in_title_before", "text" => __( 'In the title line, before the title', 'brands-for-woocommerce' )),
                         array("value" => "in_title_after", "text" => __( 'In the title line, after the title', 'brands-for-woocommerce' )),
+                        array("value" => "before_title", "text" => __( 'Before Title', 'brands-for-woocommerce' )),
                         array("value" => "after_title", "text" => __( 'After Title', 'brands-for-woocommerce' )),
                         array("value" => "after_price", "text" => __( 'After Price', 'brands-for-woocommerce' )),
+                        array("value" => "before_add_to_cart", "text" => __( 'Before Add to cart button', 'brands-for-woocommerce' )),
                         array("value" => "after_add_to_cart", "text" => __( 'After Add to cart button', 'brands-for-woocommerce' )),
                     ),
                     "value"    => $this->defaults['shop_display_position'],
@@ -184,10 +186,12 @@ class BeRocket_brands_show_brands_class {
                     "options"  => array(
                         array("value" => "before_all", "text" => __( 'Before all', 'brands-for-woocommerce' )),
                         array("value" => "after_image", "text" => __( 'After Image', 'brands-for-woocommerce' )),
+                        array("value" => "before_title", "text" => __( 'Before Title', 'brands-for-woocommerce' )),
                         array("value" => "after_title", "text" => __( 'After Title', 'brands-for-woocommerce' )),
                         array("value" => "in_title_before", "text" => __( 'In the title line, before the title', 'brands-for-woocommerce' )),
                         array("value" => "in_title_after", "text" => __( 'In the title line, after the title', 'brands-for-woocommerce' )),
                         array("value" => "after_price", "text" => __( 'After Price', 'brands-for-woocommerce' )),
+                        array("value" => "before_add_to_cart", "text" => __( 'Before Add to cart button', 'brands-for-woocommerce' )),
                         array("value" => "after_add_to_cart", "text" => __( 'After Add to cart button', 'brands-for-woocommerce' )),
                         array("value" => "brands_tab", "text" => __( 'On the "Brands" tab', 'brands-for-woocommerce' )),
                         array("value" => "taxonomies_list", "text" => __( 'After "Categories" and "Tags"', 'brands-for-woocommerce' )),
@@ -250,6 +254,10 @@ class BeRocket_brands_show_brands_class {
                 'woocommerce_before_shop_loop_item_title' => 20,
                 'lgv_advanced_after_img' => 38,
             ),
+            'before_title' => array(
+                'woocommerce_shop_loop_item_title' => 4,
+                'lgv_advanced_before_product_name' => 38,
+            ),
             'after_title' => array(
                 'woocommerce_shop_loop_item_title' => 38,
                 'lgv_advanced_before_description' => 38,
@@ -258,9 +266,13 @@ class BeRocket_brands_show_brands_class {
                 'woocommerce_after_shop_loop_item_title' => 38,
                 'lgv_advanced_after_price' => 38,
             ),
+            'before_add_to_cart' => array(
+                'woocommerce_after_shop_loop_item' => 7,
+                'lgv_advanced_before_add_to_cart' => 10,
+            ),
             'after_add_to_cart' => array(
                 'woocommerce_after_shop_loop_item' => 38,
-                'lgv_advanced_after_price' => 38,
+                'lgv_advanced_after_add_to_cart' => 10,
             ),
         );
         $product_display_brand = array(
@@ -270,11 +282,17 @@ class BeRocket_brands_show_brands_class {
             'after_image' => array(
                 'woocommerce_before_single_product_summary' => 30,
             ),
+            'before_title' => array(
+                'woocommerce_single_product_summary' => 3,
+            ),
             'after_title' => array(
                 'woocommerce_single_product_summary' => 7,
             ),
             'after_price' => array(
                 'woocommerce_single_product_summary' => 15,
+            ),
+            'before_add_to_cart' => array(
+                'woocommerce_single_product_summary' => 27,
             ),
             'after_add_to_cart' => array(
                 'woocommerce_single_product_summary' => 33,
@@ -329,19 +347,19 @@ class BeRocket_brands_show_brands_class {
 
     public function shop_brand_in_title_after() {
         $title = get_the_title();
-        $brands = $this->display_post_brands( 'shop' );
+        $brands = $this->display_post_brands( 'shop', array('shop_display_as_link' => 0) );
         echo "<h2 class='woocommerce-loop-product__title'>
-            <span class='product-title'>$title</span>
+            <span class='product-title'>" . esc_html( $title ) . "</span>
             <span class='brands_in_title'>$brands</span>
         </h2>";
     }
 
     public function shop_brand_in_title_before() {
         $title = get_the_title();
-        $brands = $this->display_post_brands( 'shop' );
+        $brands = $this->display_post_brands( 'shop', array('shop_display_as_link' => 0) );
         echo "<h2 class='woocommerce-loop-product__title'>
             <span class='brands_in_title'>$brands</span>
-            <span class='product-title'>$title</span>
+            <span class='product-title'>" . esc_html( $title ) . "</span>
         </h2>";
     }
 
@@ -355,8 +373,12 @@ class BeRocket_brands_show_brands_class {
         the_title( "<h1><span class='brands_in_title'>$brands</span><span class='product-title'>", '</span></h1>' );
     }
 
-    private function display_post_brands( $page_type ) {
+    private function display_post_brands( $page_type, $override_opt = array() ) {
+        $page_type = in_array( $page_type, array( 'shop', 'product' ), true ) ? $page_type : 'product';
         $options = $this->get_option();
+        if( is_array($override_opt) ) {
+            $options = array_merge($options, $override_opt);
+        }
         $post_id = get_the_ID();
         $terms = get_the_terms( $post_id, BeRocket_product_brand::$taxonomy_name );
         if( empty($terms) ) {
@@ -370,12 +392,15 @@ class BeRocket_brands_show_brands_class {
 
             $align = '';
             $img_width = '';
-            if ( !empty( $options["{$page_type}_image_align"] ) ) {
-                if ( in_array( $options["{$page_type}_image_align"], array( 'under', 'above' ) ) ) {
+            $image_align = isset( $options["{$page_type}_image_align"] ) && in_array( $options["{$page_type}_image_align"], array( 'under', 'above', 'left', 'right', 'none' ), true )
+                ? $options["{$page_type}_image_align"]
+                : 'none';
+            if ( 'none' !== $image_align ) {
+                if ( in_array( $image_align, array( 'under', 'above' ), true ) ) {
                     $align = 'display: block !important;';
                     $img_width = 'width: 100%;';
-                } else if ( in_array( $options["{$page_type}_image_align"], array( 'left', 'right' ) ) ) {
-                    $align = "float:{$options["{$page_type}_image_align"]};";
+                } else if ( in_array( $image_align, array( 'left', 'right' ), true ) ) {
+                    $align = "float:$image_align;";
                     $img_width = 'width: 50%;';
                 }
             } 
@@ -383,21 +408,37 @@ class BeRocket_brands_show_brands_class {
             $image = '';
             $width = '';
             if ( !empty( $options["{$page_type}_image_display"] ) && !empty( $image_url ) ) {
-                $width  = empty( $options["{$page_type}_image_width"] ) ? '' : "width:{$options["{$page_type}_image_width"]}{$options["{$page_type}_image_width_units"]};";
-                $height = empty( $options["{$page_type}_image_height"] ) ? '' : "height:{$options["{$page_type}_image_height"]}{$options["{$page_type}_image_height_units"]};";
-                $fit    = empty( $options["{$page_type}_image_fit"] ) ? '' : "object-fit: {$options["{$page_type}_image_fit"]};";
+                $parsed_width = brfr_parse_css_size(
+                    isset( $options["{$page_type}_image_width"] ) ? $options["{$page_type}_image_width"] : '',
+                    isset( $options["{$page_type}_image_width_units"] ) ? $options["{$page_type}_image_width_units"] : 'px'
+                );
+                $parsed_height = brfr_parse_css_size(
+                    isset( $options["{$page_type}_image_height"] ) ? $options["{$page_type}_image_height"] : '',
+                    isset( $options["{$page_type}_image_height_units"] ) ? $options["{$page_type}_image_height_units"] : 'px'
+                );
+                $width = empty( $parsed_width['value'] ) ? '' : "width:{$parsed_width['value']}{$parsed_width['units']};";
+                $height = empty( $parsed_height['value'] ) ? '' : "height:{$parsed_height['value']}{$parsed_height['units']};";
+                $image_fit = isset( $options["{$page_type}_image_fit"] ) && in_array( $options["{$page_type}_image_fit"], array( 'cover', 'contain', 'fill', 'none' ), true )
+                    ? $options["{$page_type}_image_fit"]
+                    : 'cover';
+                $fit = "object-fit:$image_fit;";
                 $style  = empty( $options["{$page_type}_image_css"] ) ? '' : $options["{$page_type}_image_css"];
-                
-                $image .= "<img class='berocket_brand_post_image {$tooltip['class']}' src='$image_url' {$tooltip['data']} alt='{$term->name}' style='$img_width $height $fit $width $style' />";
+                $image_style = safecss_filter_attr( trim( "$img_width $height $fit $width $style" ) );
+                $tooltip_class = empty( $tooltip['class'] ) ? '' : $tooltip['class'];
+                $tooltip_attr = empty( $tooltip['text'] ) ? '' : ' data-tippy="' . esc_attr( $tooltip['text'] ) . '"';
+                $image .= '<img class="' . esc_attr( trim( 'berocket_brand_post_image ' . $tooltip_class ) ) . '" src="' . esc_url( $image_url ) . '"' . $tooltip_attr . ' alt="' . esc_attr( $term->name ) . '" style="' . esc_attr( $image_style ) . '" />';
             }
 
             $name = '';
             if( ! empty($options["{$page_type}_name_display"]) ) {
                 $style = empty( $options["{$page_type}_name_css"] ) ? $align : "$align {$options["{$page_type}_name_css"]}";
-                $name .= "<span class='berocket_brand_post_image_name {$tooltip['class']}' {$tooltip['data']} style='$style'>{$term->name}</span>";
+                $name_style = safecss_filter_attr( $style );
+                $tooltip_class = empty( $tooltip['class'] ) ? '' : $tooltip['class'];
+                $tooltip_attr = empty( $tooltip['text'] ) ? '' : ' data-tippy="' . esc_attr( $tooltip['text'] ) . '"';
+                $name .= '<span class="' . esc_attr( trim( 'berocket_brand_post_image_name ' . $tooltip_class ) ) . '"' . $tooltip_attr . ' style="' . esc_attr( $name_style ) . '">' . esc_html( $term->name ) . '</span>';
             }
 
-            if ( !empty( $options["{$page_type}_image_align"] ) && $options["{$page_type}_image_align"] == 'under' ) {
+            if ( 'under' === $image_align ) {
                 $brand_html = "$name $image";
             } else {
                 $brand_html = "$image $name";
@@ -412,10 +453,10 @@ class BeRocket_brands_show_brands_class {
                         'post_id'   => $post_id
                     ));
                 } else {
-                    $brand_html = "<a href='$term_link'>$brand_html</a>";
+                    $brand_html = '<a href="' . esc_url( $term_link ) . '">' . $brand_html . '</a>';
                 }
             }
-            $html .= "<div class='br_brand_{$page_type}_container' style='$width'>$brand_html</div>";
+            $html .= '<div class="' . esc_attr( "br_brand_{$page_type}_container" ) . '" style="' . esc_attr( safecss_filter_attr( $width ) ) . '">' . $brand_html . '</div>';
 
         }
         return $html;

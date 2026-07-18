@@ -213,14 +213,11 @@ if ( ! class_exists( 'CR_Email_Template' ) ):
 			switch( $this->name ) {
 				case 'review_reminder':
 				case 'review_discount':
-					if( $verified ) {
-						$options = array(
-							'cr' => __( 'CusRev (AWS SES)', 'customer-reviews-woocommerce' )
-						);
-					} else {
-						$options = array(
-							'wp' => __( 'WordPress Default', 'customer-reviews-woocommerce' )
-						);
+					$options = array(
+						'wp' => __( 'WordPress Default', 'customer-reviews-woocommerce' )
+					);
+					if ( $verified ) {
+						$options['cr'] = __( 'CusRev (AWS SES)', 'customer-reviews-woocommerce' );
 					}
 					break;
 				case 'qna_reply':
@@ -256,7 +253,7 @@ if ( ! class_exists( 'CR_Email_Template' ) ):
 				case 'review_discount':
 				default:
 					$id = 'ivole_email_from_name';
-					$type = $verified ? 'email_from_name' : 'text';
+					$type = ( 'cr' === $this->mailer ) ? 'email_from_name' : 'text';
 					break;
 			}
 			$this->fields[10] = array(
@@ -280,7 +277,7 @@ if ( ! class_exists( 'CR_Email_Template' ) ):
 				case 'review_discount':
 				default:
 					$id = 'ivole_email_from';
-					$type = $verified ? 'email_from' : 'email';
+					$type = ( 'cr' === $this->mailer ) ? 'email_from' : 'email';
 					break;
 			}
 			$this->fields[15] = array(
@@ -343,7 +340,7 @@ if ( ! class_exists( 'CR_Email_Template' ) ):
 					'title'    => __( '"Reply-To" address', 'customer-reviews-woocommerce' ),
 					'type'     => 'email',
 					'desc'     => $desc,
-					'default'  => get_option( 'admin_email' ),
+					'default'  => apply_filters( 'wp_mail_from', get_option( 'admin_email' ) ),
 					'id'       => $id,
 					'class' => 'cr-admin-settings-wide-text',
 					'desc_tip' => true,
@@ -365,7 +362,7 @@ if ( ! class_exists( 'CR_Email_Template' ) ):
 					'title'    => __( 'Email for Notifications', 'customer-reviews-woocommerce' ),
 					'type'     => 'email',
 					'desc'     => __( 'Specify an email to receive notifications about new reviews and errors. It is recommended to provide an email address that you regularly check.', 'customer-reviews-woocommerce' ),
-					'default'  => get_option( 'admin_email' ),
+					'default'  => apply_filters( 'wp_mail_from', get_option( 'admin_email' ) ),
 					'id'       => 'ivole_email_bcc',
 					'desc_tip' => true,
 					'class' => 'cr-admin-settings-wide-text',
@@ -626,7 +623,7 @@ if ( ! class_exists( 'CR_Email_Template' ) ):
 				'class' => $class
 			);
 
-			$this->fields = apply_filters( 'cr_settings_email_template', $this->fields, $this->name );
+			$this->fields = apply_filters( 'cr_settings_email_template', $this->fields, $this->name, $this->mailer );
 			ksort( $this->fields );
 		}
 
@@ -719,53 +716,6 @@ if ( ! class_exists( 'CR_Email_Template' ) ):
 						</div>
 				</div>
 				<?php
-				wc_enqueue_js(
-					"jQuery( 'select.email_type' ).on( 'change', function() {
-
-						var val = jQuery( this ).val();
-
-						jQuery( '.template_plain, .template_html' ).show();
-
-						if ( val != 'multipart' && val != 'html' ) {
-							jQuery('.template_html').hide();
-						}
-
-						if ( val != 'multipart' && val != 'plain' ) {
-							jQuery('.template_plain').hide();
-						}
-
-					}).trigger( 'change' );
-
-					var view = '" . esc_js( __( 'View template', 'customer-reviews-woocommerce' ) ) . "';
-					var hide = '" . esc_js( __( 'Hide template', 'customer-reviews-woocommerce' ) ) . "';
-
-					jQuery( 'a.toggle_editor' ).text( view ).on( 'click', function() {
-						var label = hide;
-
-						if ( jQuery( this ).closest(' .template' ).find( '.editor' ).is(':visible') ) {
-							var label = view;
-						}
-
-						jQuery( this ).text( label ).closest(' .template' ).find( '.editor' ).slideToggle();
-						return false;
-					} );
-
-					jQuery( 'a.delete_template' ).on( 'click', function() {
-						if ( window.confirm('" . esc_js( __( 'Are you sure you want to delete this template file?', 'customer-reviews-woocommerce' ) ) . "') ) {
-							return true;
-						}
-
-						return false;
-					});
-
-					jQuery( '.editor textarea' ).on( 'change', function() {
-						var name = jQuery( this ).attr( 'data-name' );
-
-						if ( name ) {
-							jQuery( this ).attr( 'name', name );
-						}
-					});"
-				);
 			}
 		}
 

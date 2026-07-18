@@ -8,6 +8,11 @@ if ( ! comments_open() ) {
 	return;
 }
 
+// check for page builders like Divi that could overwrite WooCommerce $product variable
+if ( ! $product || ! is_a( $product, 'WC_Product' ) ) {
+	$product = wc_get_product( get_the_ID() );
+}
+
 $no_comments_yet = true;
 
 //check for old WooCommerce versions
@@ -21,6 +26,7 @@ $nonce = wp_create_nonce( "cr_product_reviews_" . $cr_product_id );
 
 ?>
 <div id="reviews" class="cr-reviews-ajax-reviews">
+	<?php do_action( 'cr_reviews_section', $cr_product_id ); ?>
 	<div id="comments" class="cr-reviews-ajax-comments" data-nonce="<?php echo $nonce; ?>" data-page="1">
 		<h2 class="woocommerce-Reviews-title">
 			<?php
@@ -129,7 +135,7 @@ $nonce = wp_create_nonce( "cr_product_reviews_" . $cr_product_id );
 
 	<?php
 		$cr_ajax_review_form_class = 'cr-ajax-reviews-review-form';
-		if( $no_comments_yet && $new_reviews_allowed ) {
+		if ( $no_comments_yet && $new_reviews_allowed ) {
 			$cr_ajax_review_form_class .= ' cr-ajax-reviews-review-form-nc';
 		}
 	?>
@@ -154,7 +160,8 @@ $nonce = wp_create_nonce( "cr_product_reviews_" . $cr_product_id );
 						'cr_form_item_media_desc' => $cr_form_item_media_desc,
 						'cr_form_permissions' => $cr_form_permissions,
 						'cr_form_checkbox' => $cr_form_checkbox,
-						'cr_form_checkbox_text' => wp_specialchars_decode( $cr_form_checkbox_text, ENT_QUOTES )
+						'cr_form_checkbox_text' => wp_specialchars_decode( $cr_form_checkbox_text, ENT_QUOTES ),
+						'cr_form_settings_array' => $form_settings
 					),
 					'customer-reviews-woocommerce',
 					dirname( dirname( __FILE__ ) ) . '/templates/'
