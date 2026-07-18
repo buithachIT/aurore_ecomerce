@@ -29,6 +29,11 @@ services:
       - .env.production
     environment:
       NODE_ENV: production
+      # Next standalone must listen on all interfaces inside Docker
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      # Prefer internal Docker DNS over public aurore-api hostname
+      GRAPHQL_SERVER_URI: ${GRAPHQL_SERVER_URI:-http://wordpress/index.php?graphql}
     depends_on:
       - wordpress
     networks:
@@ -75,4 +80,4 @@ networks:
     driver: bridge
   proxy:
     external: true
-    name: ${PROXY_NETWORK:-proxy}
+    name: ${PROXY_NETWORK:-nginx-proxy-manager_default}

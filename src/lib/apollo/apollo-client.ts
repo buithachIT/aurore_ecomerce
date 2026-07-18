@@ -7,6 +7,7 @@ import {
 } from '@apollo/client';
 import { onError } from '@apollo/client/link/error';
 import { cache } from 'react';
+import { WPGRAPHQL_SERVER_URL } from '@/config';
 
 const errorLink = onError(({ graphQLErrors, operation, forward }) => {
   if (!graphQLErrors) return;
@@ -52,9 +53,7 @@ export const getClient = cache(() => {
     link: from([
       errorLink,
       new HttpLink({
-        uri:
-          process.env.NEXT_PUBLIC_CLIENT_URI! ||
-          'http://localhost:8000/graphql',
+        uri: WPGRAPHQL_SERVER_URL,
         credentials: 'include',
       }),
     ]),

@@ -19,7 +19,7 @@ type Props = {
   navLinks: CategoryNode[];
 };
 
-export default function NavLinksClient({ navLinks }: Props) {
+export default function NavLinksClient({ navLinks = [] }: Props) {
   const pathname = usePathname();
 
   return (
