@@ -1,11 +1,15 @@
 import { NextRequest } from 'next/server';
 import Stripe from 'stripe';
 import { createOrder } from '@/lib/action/order';
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+import { getStripe } from '@/lib/stripe';
 
 export async function POST(req: NextRequest) {
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!;
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    return new Response('STRIPE_WEBHOOK_SECRET is not set', { status: 500 });
+  }
+
+  const stripe = getStripe();
   const rawBody = await req.arrayBuffer();
   const bodyBuffer = Buffer.from(rawBody);
   const sig = req.headers.get('stripe-signature');

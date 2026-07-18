@@ -1,10 +1,9 @@
 import { CartItem } from '@/types/cartItem';
-import Stripe from 'stripe';
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+import { getStripe } from '@/lib/stripe';
 
 export async function POST(req: Request) {
   try {
+    const stripe = getStripe();
     const body = await req.json();
     const { cart, billingInfo, uid } = body;
 
