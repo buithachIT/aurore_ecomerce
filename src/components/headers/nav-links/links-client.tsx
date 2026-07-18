@@ -19,8 +19,9 @@ type Props = {
   navLinks: CategoryNode[];
 };
 
-export default function NavLinksClient({ navLinks = [] }: Props) {
+export default function NavLinksClient({ navLinks }: Props) {
   const pathname = usePathname();
+  const links = navLinks ?? [];
 
   return (
     <NavigationMenu>
@@ -40,7 +41,7 @@ export default function NavLinksClient({ navLinks = [] }: Props) {
             </div>
 
             <ul className="grid gap-4 p-4 md:w-full lg:w-[500px] lg:grid-cols-[0.8fr_1.2fr] bg-white shadow-md rounded-md">
-              {navLinks.map((link) => {
+              {links.map((link) => {
                 const href = ROUTES.PRODUCT_CATEGORY(link.slug || '');
                 const isActive = pathname.startsWith(href);
 
