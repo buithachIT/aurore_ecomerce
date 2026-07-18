@@ -1,14 +1,20 @@
-# Production stack for a single VPS:
-# - web: Next.js storefront (:3000)
-# - wordpress + db: WooCommerce GraphQL API (:8000 internally)
-# - caddy: reverse proxy + HTTPS (80/443)
+# Production stack beside an existing reverse proxy (portfolio, etc.).
+# Do NOT bind host :80/:443 here — the shared proxy already owns them.
 #
-# Usage on VPS:
-#   cp .env.example .env.production   # then fill real values
-#   docker compose -f docker-compose.prod.yml up -d --build
+# 1) Find the proxy network name:
+#      docker network ls
+#      docker inspect <proxy-container> --format '{{json .NetworkSettings.Networks}}'
+# 2) Set PROXY_NETWORK in .env.production (example: proxy, caddy, coolify, root_default)
+# 3) Point proxy routes to:
+#      aurore.nasbui.site     → http://aurore-web:3000
+#      aurore-api.nasbui.site → http://aurore-wordpress:80
+#
+# Usage:
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 
 services:
   web:
+    container_name: aurore-web
     build:
       context: .
       dockerfile: Dockerfile
@@ -27,8 +33,10 @@ services:
       - wordpress
     networks:
       - aurore
+      - proxy
 
   wordpress:
+    container_name: aurore-wordpress
     image: wordpress:latest
     restart: unless-stopped
     environment:
@@ -42,8 +50,10 @@ services:
       - db
     networks:
       - aurore
+      - proxy
 
   db:
+    container_name: aurore-db
     image: mysql:8.0
     restart: unless-stopped
     environment:
@@ -57,30 +67,12 @@ services:
     networks:
       - aurore
 
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    ports:
-      - '80:80'
-      - '443:443'
-    environment:
-      FRONTEND_DOMAIN: ${FRONTEND_DOMAIN}
-      API_DOMAIN: ${API_DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - web
-      - wordpress
-    networks:
-      - aurore
-
 volumes:
   db_data:
-  caddy_data:
-  caddy_config:
 
 networks:
   aurore:
     driver: bridge
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

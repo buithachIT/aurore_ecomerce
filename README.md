@@ -182,28 +182,36 @@ MSW is available for network mocking in tests and development modes.
 
 ### CD — your VPS
 
-Stack: Next.js + WordPress/MySQL + Caddy (`docker-compose.prod.yml`).
+Stack: Next.js + WordPress/MySQL behind your **existing** reverse proxy (same setup as portfolio).
 
 1. On the VPS (first time):
 
 ```bash
-sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
-sudo usermod -aG docker $USER   # re-login after this
+# Find proxy network name (the one portfolio-app is on)
+docker network ls
+docker inspect portfolio-app --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'
 
 git clone https://github.com/buithachIT/aurore_ecomerce.git ~/aurore_ecomerce
 cd ~/aurore_ecomerce
 cp .env.example .env.production
-# edit .env.production (domains, DB passwords, Stripe, JWT in wp-config)
+# set PROXY_NETWORK=<network name from above>
+# set domains, DB passwords, Stripe, JWT in wp-config
 
-# DNS: A records for FRONTEND_DOMAIN + API_DOMAIN → VPS IP
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
 
-2. WordPress production checklist:
+2. Add proxy routes (same style as portfolio):
 
-- set `WP_HOME` / `WP_SITEURL` to `https://API_DOMAIN`
+```text
+aurore.nasbui.site      → http://aurore-web:3000
+aurore-api.nasbui.site  → http://aurore-wordpress:80
+```
+
+3. WordPress production checklist:
+
+- set `WP_HOME` / `WP_SITEURL` to `https://aurore-api.nasbui.site`
 - set `GRAPHQL_JWT_AUTH_SECRET_KEY` in `wp-config.php`
-- allow CORS origin `https://FRONTEND_DOMAIN` in `mu-plugins/custom-cors.php`
+- set `AURORE_FRONTEND_ORIGIN` to `https://aurore.nasbui.site`
 
 3. GitHub repo secrets (Settings → Secrets → Actions):
 
