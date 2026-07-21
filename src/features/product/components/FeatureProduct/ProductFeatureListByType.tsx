@@ -12,16 +12,29 @@ export default async function ProductFeatureList({ type }: Props) {
     type === 'bestseller'
       ? await getBestSellerProducts()
       : await getNewProducts();
+
   return (
     <div className="flex gap-4 overflow-x-auto overflow-y-visible md:px-6 scrollbar-hide pb-4">
-      {Array.isArray(products) &&
-        products.map((product: Product) => (
+      {products?.map((product, index) => {
+        if (
+          product.__typename !== 'SimpleProduct' &&
+          product.__typename !== 'VariableProduct'
+        ) {
+          return null;
+        }
+
+        const id = 'id' in product ? product.id : undefined;
+        const slug = 'slug' in product ? product.slug : undefined;
+        const name = 'name' in product ? product.name : undefined;
+
+        return (
           <ProductCard
             className=""
-            product={product}
-            key={product.id ?? product.slug}
+            product={product as Product}
+            key={id ?? slug ?? name ?? `product-${index}`}
           />
-        ))}
+        );
+      })}
     </div>
   );
 }
