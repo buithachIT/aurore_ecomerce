@@ -31,7 +31,7 @@ export async function getBestSellerProducts() {
   const { data, error } = await safeQuery<GetProductsByTagQuery>(
     client,
     GET_PRODUCTS_BY_TAG,
-    { tag: 'bestseller' }
+    { tag: ['bestseller'] }
   );
 
   if (error || !data) return [];

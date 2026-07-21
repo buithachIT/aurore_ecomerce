@@ -5,6 +5,9 @@ import ProductFeatureByType from '@/features/product/components/FeatureProduct/P
 import { Fragment, Suspense } from 'react';
 import RatingCardSkeleton from '@/components/skeletons/ratingSkeleton';
 
+// Product data comes from WordPress at runtime (not available during Docker image build).
+export const dynamic = 'force-dynamic';
+
 export default function Home() {
   return (
     <Fragment>
