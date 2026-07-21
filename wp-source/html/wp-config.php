@@ -127,14 +127,23 @@ if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strpos($_SERVER['HTTP_X_FORWARD
 if ($configExtra = getenv_docker('WORDPRESS_CONFIG_EXTRA', '')) {
 	eval($configExtra);
 }
-define('WP_HOME', 'http://localhost:8000');
-define('WP_SITEURL', 'http://localhost:8000');
+
+$wp_home = getenv_docker('WP_HOME', 'http://localhost:8000');
+$wp_siteurl = getenv_docker('WP_SITEURL', $wp_home);
+define('WP_HOME', $wp_home);
+define('WP_SITEURL', $wp_siteurl);
 
 // Required by WPGraphQL JWT Authentication
-define( 'GRAPHQL_JWT_AUTH_SECRET_KEY', 'aurore-local-jwt-secret-change-me' );
+define(
+	'GRAPHQL_JWT_AUTH_SECRET_KEY',
+	getenv_docker('GRAPHQL_JWT_AUTH_SECRET_KEY', 'aurore-local-jwt-secret-change-me')
+);
 
-// Thêm dòng này để debug nếu vẫn lỗi 404
-define('WP_DEBUG', true);
+$aurore_frontend_origin = getenv_docker('AURORE_FRONTEND_ORIGIN', '');
+if ($aurore_frontend_origin !== '') {
+	define('AURORE_FRONTEND_ORIGIN', $aurore_frontend_origin);
+}
+
 /* That's all, stop editing! Happy publishing. */
 
 /** Absolute path to the WordPress directory. */

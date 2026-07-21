@@ -7,7 +7,8 @@
 # 2) Set PROXY_NETWORK in .env.production (example: proxy, caddy, coolify, root_default)
 # 3) Point proxy routes to:
 #      aurore.nasbui.site     → http://aurore-web:3000
-#      aurore-api.nasbui.site → http://aurore-wordpress:80
+#      api-aurore.nasbui.site → http://<VPS_IP>:8000  (wordpress published on host :8000)
+#      Or same Docker network: http://aurore-wordpress:80
 #
 # Usage:
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
@@ -32,7 +33,7 @@ services:
       # Next standalone must listen on all interfaces inside Docker
       HOSTNAME: 0.0.0.0
       PORT: 3000
-      # Prefer internal Docker DNS over public aurore-api hostname
+# Prefer internal Docker DNS over public api-aurore hostname
       GRAPHQL_SERVER_URI: ${GRAPHQL_SERVER_URI:-http://wordpress/index.php?graphql}
     depends_on:
       - wordpress
@@ -49,8 +50,15 @@ services:
       WORDPRESS_DB_USER: ${WORDPRESS_DB_USER:-wpuser}
       WORDPRESS_DB_PASSWORD: ${WORDPRESS_DB_PASSWORD}
       WORDPRESS_DB_NAME: ${WORDPRESS_DB_NAME:-wpdb}
+      WP_HOME: ${WP_HOME:-https://${API_DOMAIN}}
+      WP_SITEURL: ${WP_SITEURL:-https://${API_DOMAIN}}
+      GRAPHQL_JWT_AUTH_SECRET_KEY: ${GRAPHQL_JWT_AUTH_SECRET_KEY}
+      AURORE_FRONTEND_ORIGIN: ${AURORE_FRONTEND_ORIGIN:-https://${FRONTEND_DOMAIN}}
+      WORDPRESS_DEBUG: ${WORDPRESS_DEBUG:-}
     volumes:
       - ./wp-source/html:/var/www/html
+    ports:
+      - '${WORDPRESS_PORT:-8000}:80'
     depends_on:
       - db
     networks:

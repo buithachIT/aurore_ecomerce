@@ -50,5 +50,7 @@ jobs:
               exit 1
             fi
 
-            docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+            # Force rebuild web so NEXT_PUBLIC_* + source fixes are not served from stale image layers
+            docker compose -f docker-compose.prod.yml --env-file .env.production build --no-cache web
+            docker compose -f docker-compose.prod.yml --env-file .env.production up -d
             docker image prune -f

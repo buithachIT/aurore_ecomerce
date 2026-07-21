@@ -204,14 +204,35 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 
 ```text
 aurore.nasbui.site      → http://aurore-web:3000
-aurore-api.nasbui.site  → http://aurore-wordpress:80
+api-aurore.nasbui.site  → http://<VPS_IP>:8000
 ```
+
+(NPM trên host: Forward Hostname = IP VPS, Forward Port = **8000**.  
+Nếu NPM cùng Docker network với stack: có thể dùng `http://aurore-wordpress:80`.)
 
 3. WordPress production checklist:
 
-- set `WP_HOME` / `WP_SITEURL` to `https://aurore-api.nasbui.site`
-- set `GRAPHQL_JWT_AUTH_SECRET_KEY` in `wp-config.php`
-- set `AURORE_FRONTEND_ORIGIN` to `https://aurore.nasbui.site`
+- DNS: `api-aurore` A record → same VPS IP as frontend
+- NPM: `api-aurore.nasbui.site` → `http://<VPS_IP>:8000` (SSL on)
+- `.env.production`: set `WP_HOME`, `WP_SITEURL`, `GRAPHQL_JWT_AUTH_SECRET_KEY`, `AURORE_FRONTEND_ORIGIN`
+- restart stack: `docker compose -f docker-compose.prod.yml --env-file .env.production up -d`
+- verify GraphQL:
+
+```bash
+curl -sS -X POST 'https://api-aurore.nasbui.site/index.php?graphql' \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"{ __typename }"}'
+```
+
+- if site was imported from local DB, update URLs once:
+
+```bash
+docker exec -it aurore-wordpress wp search-replace 'http://localhost:8000' 'https://api-aurore.nasbui.site' --all-tables
+```
+
+(wp-cli must be installed in the container, or run equivalent SQL in phpMyAdmin)
+
+- plugins must be active: WPGraphQL, WPGraphQL WooCommerce, JWT Authentication
 
 3. GitHub repo secrets (Settings → Secrets → Actions):
 
